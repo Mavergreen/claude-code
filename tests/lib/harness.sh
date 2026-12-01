@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- the tests drive the launcher, which targets Mac OS X 10.9's sh and tools
+# platform: host-agnostic
 #   usage: . "$(dirname "$0")/lib/harness.sh"; h_setup; ... h_assert_* ...  h_setup installs the EXIT trap; h_teardown removes $H and fails the test if any assert failed.
 #          A test's last line is h_done: a test that exits 0 without reaching it died partway, and fails.
 #          asserts must not run inside $(...) or a pipeline: their failure count would be lost.
@@ -13,6 +13,9 @@ h_setup() {
   H_DONE=0
   trap h_teardown EXIT
   unset XDG_DATA_HOME CLAUDE_CODE_CDN CLAUDE_CONFIG_DIR DISABLE_AUTOUPDATER CC_SBIN CC_PYTHON CC_LSOF
+  # platform: Mavericks has /usr/bin/python; Linux runners provide python3 instead.
+  CC_PYTHON="$(command -v python3 || command -v python2.7 || command -v python)"
+  export CC_PYTHON
   H="$(mktemp -d "${TMPDIR:-/tmp}/cc test.XXXXXX")"
   H="$(cd "$H" && pwd -P)"
   export H

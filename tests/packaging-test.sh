@@ -1,8 +1,9 @@
 #!/bin/sh
-# platform: macOS-only -- the packaging scripts use curl and shasum, and the harness targets 10.9's sh
+# platform: host-agnostic
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup
+. "$(dirname "$0")/lib/package-fixtures.sh"
 PK="$H_REPO/packaging"
 
 mkdir "$H/shipyard"
@@ -87,11 +88,9 @@ else
 fi
 
 url() { printf 'file://%s' "$(printf %s "$1" | sed "s/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g")"; }
-command -v pkgbuild >/dev/null 2>&1 && command -v productbuild >/dev/null 2>&1 && command -v pkgutil >/dev/null 2>&1 \
-  || { echo "SKIP: no pkgbuild, productbuild or pkgutil, so fetch-drydock.sh and build-pkg.sh are not tested" >&2; exit 77; }
 rel="$H/rel/v0.1.0"
 mkdir -p "$rel"
-comp() { pkgbuild --root "$H/$1" --identifier "$2" --version 1 --install-location / "$H/$3" >/dev/null 2>&1; }
+comp() { fixture_component "$H/$1" "$2" "$H/$3"; }
 mkdir -p "$H/pbase/usr/local/mavergreen/base" "$H/pdd/usr/local/mavergreen/drydock/bin" "$H/pother/usr/local/mavergreen/other"
 : > "$H/pbase/usr/local/mavergreen/base/file"
 : > "$H/pother/usr/local/mavergreen/other/file"
@@ -99,7 +98,7 @@ printf 'binary bytes\n' > "$H/pdd/usr/local/mavergreen/drydock/bin/drydock-macho
 comp pbase dev.mavergreen.base pbase.pkg
 comp pdd dev.mavergreen.drydock pdd.pkg
 comp pother dev.mavergreen.other pother.pkg
-productbuild --package "$H/pbase.pkg" --package "$H/pdd.pkg" "$rel/drydock-0.1.0.pkg" >/dev/null 2>&1
+fixture_product "$rel/drydock-0.1.0.pkg" --package "$H/pbase.pkg" --package "$H/pdd.pkg"
 good="$(shasum -a 256 "$rel/drydock-0.1.0.pkg" | cut -d' ' -f1)"
 export DRYDOCK_RELEASES="$(url "$H/rel")"
 
@@ -134,7 +133,7 @@ h_assert_eq "1" "$rc" "unlisted asset fails"
 h_assert_contains "$out" "not listed" "unlisted message"
 h_assert_eq "" "$(ls -A "$H/f3")" "nothing left in OUTDIR when unlisted"
 
-productbuild --package "$H/pbase.pkg" --package "$H/pother.pkg" "$rel/drydock-0.1.0.pkg" >/dev/null 2>&1
+fixture_product "$rel/drydock-0.1.0.pkg" --package "$H/pbase.pkg" --package "$H/pother.pkg" >/dev/null 2>&1
 printf '%s  drydock-0.1.0.pkg\n' "$(shasum -a 256 "$rel/drydock-0.1.0.pkg" | cut -d' ' -f1)" > "$rel/SHA256SUMS"
 mkdir "$H/f6"
 rc=0; out="$(sh "$PK/fetch-drydock.sh" 0.1.0 "$H/f6" 2>&1)" || rc=$?
@@ -145,7 +144,7 @@ h_assert_eq "" "$(ls -A "$H/f6")" "nothing left in OUTDIR without the component"
 mkdir -p "$H/pddx/usr/local/mavergreen/drydock/bin"
 printf 'another tool\n' > "$H/pddx/usr/local/mavergreen/drydock/bin/other-tool"
 comp pddx dev.mavergreen.drydock pddx.pkg
-productbuild --package "$H/pbase.pkg" --package "$H/pddx.pkg" "$rel/drydock-0.1.0.pkg" >/dev/null 2>&1
+fixture_product "$rel/drydock-0.1.0.pkg" --package "$H/pbase.pkg" --package "$H/pddx.pkg" >/dev/null 2>&1
 printf '%s  drydock-0.1.0.pkg\n' "$(shasum -a 256 "$rel/drydock-0.1.0.pkg" | cut -d' ' -f1)" > "$rel/SHA256SUMS"
 mkdir "$H/f7"
 rc=0; out="$(sh "$PK/fetch-drydock.sh" 0.1.0 "$H/f7" 2>&1)" || rc=$?
@@ -155,7 +154,7 @@ h_assert_eq "" "$(ls -A "$H/f7")" "nothing left in OUTDIR without the binary"
 
 DV="$(cat "$H_REPO/components/drydock/version")"
 mkdir -p "$H/rel/v$DV"
-productbuild --package "$H/pbase.pkg" --package "$H/pdd.pkg" "$H/rel/v$DV/drydock-$DV.pkg" >/dev/null 2>&1
+fixture_product "$H/rel/v$DV/drydock-$DV.pkg" --package "$H/pbase.pkg" --package "$H/pdd.pkg" >/dev/null 2>&1
 (cd "$H/rel/v$DV" && shasum -a 256 "drydock-$DV.pkg" > SHA256SUMS)
 R="$H/repo"
 mkdir -p "$R/build" "$R/components/drydock"
@@ -170,7 +169,9 @@ git -C "$R" add -A
 git -C "$R" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm fixture
 mkdir -p "$H/sy" "$H/b/claude-code-updater.app"
 cp "$H/shipyard/product-name.sh" "$H/sy/"
-cp "$SHIPYARD_SCRIPTS/mavericks_fetch.sh" "$H/sy/"
+REAL_SHIPYARD=$SHIPYARD_SCRIPTS
+cp "$REAL_SHIPYARD/mavericks_fetch.sh" "$H/sy/"
+printf '#!/bin/sh\nexec sh "%s/pkg_read.sh" "$@"\n' "$REAL_SHIPYARD" > "$H/sy/pkg_read.sh"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$H/stage.log"\n' > "$H/sy/stage_product.sh"
 printf '#!/bin/sh\n' > "$H/sy/build_component_pkg.sh"
 printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" != --out ] || : > "$2"; shift; done\n' > "$H/sy/set_install_floor.sh"
@@ -178,6 +179,7 @@ bp() { SHIPYARD_SCRIPTS="$H/sy" sh "$R/packaging/build-pkg.sh" "$H/b" 20261010.1
 rc=0; out="$(bp 2>&1)" || rc=$?
 h_assert_eq 0 "$rc" "build-pkg runs with shipyard's scripts stubbed: $out"
 h_assert_ok test -f "$H/pkgout/cc.pkg"
+h_assert_contains "$(cat "$H/stage.log")" "--slim-host libexec/drydock-macho-rewrite" "the bundled universal patcher is slimmed to the install host"
 h_assert_contains "$(cat "$H/stage.log")" "--version 20261010.1 --requires avxemu --requires recaulk --requires libcxx22>=22.1.8-mavericks.5 --preinstall-hook " "build-pkg requires exactly the products render-recipe lists, in its order"
 case "$out" in *uncommitted*) h_assert_eq "no warning" "$out" "a committed tree/ draws no warning" ;; esac
 printf '# a local edit\n' >> "$R/tree/bin/claude"

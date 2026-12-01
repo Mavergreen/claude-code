@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- the spin canary's harness runs under Mac OS X 10.9's Python 2.7, and CI's macOS Python 3
+# platform: host-agnostic
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup

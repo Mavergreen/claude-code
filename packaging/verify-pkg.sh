@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- expands the package with pkgutil
+# platform: host-agnostic
 #   usage: verify-pkg.sh PKG STAGED-DRYDOCK
 #          Fails, naming the first problem, unless PKG's payload holds the launcher, its share files,
 #          the shell guards, the pre-uninstall hook, the updater app and a drydock byte-equal to

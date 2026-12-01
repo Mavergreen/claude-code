@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- tests/manual/search-check.sh checks Claude Code's built-in tools on Mac OS X 10.9
+# platform: host-agnostic -- exercises only the manual check’s early input validation with fake tools
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup

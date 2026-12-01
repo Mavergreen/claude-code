@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- the launcher fetches with 10.9's curl and shasum
+# platform: host-agnostic
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup

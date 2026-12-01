@@ -1,9 +1,9 @@
 #!/bin/sh
-# platform: macOS-only -- builds a package with pkgbuild and expands it with pkgutil
+# platform: host-agnostic
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
-command -v pkgbuild >/dev/null 2>&1 && command -v pkgutil >/dev/null 2>&1 || exit 77
 h_setup
+. "$(dirname "$0")/lib/package-fixtures.sh"
 VP="$H_REPO/packaging/verify-pkg.sh"
 mk() {
   r="$H/$1"
@@ -21,9 +21,10 @@ mk() {
   printf '#!/bin/sh\n' > "$t/libexec/claude-code/prepare"; chmod +x "$t/libexec/claude-code/prepare"
   : > "$t/libexec/claude-code/canonical.pl"
   mkdir -p "$t/libexec/claude-code/claude-bin"; printf '#!/bin/sh\n' > "$t/libexec/claude-code/claude-bin/security"; chmod +x "$t/libexec/claude-code/claude-bin/security"
-  : > "$r/Library/Application Support/Mavergreen/claude-code-updater.app/Info.plist"
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.mavergreen.claude-code-updater</string><key>CFBundleVersion</key><string>1</string></dict></plist>' \
+    > "$r/Library/Application Support/Mavergreen/claude-code-updater.app/Info.plist"
 }
-comp() { pkgbuild --root "$H/$1" --identifier "$2" --version 1 --install-location / "$H/$3" >/dev/null 2>&1; }
+comp() { fixture_component "$H/$1" "$2" "$H/$3" >/dev/null; }
 build() { comp "$1" dev.mavergreen.claude-code "$1.pkg"; }
 printf 'drydock\n' > "$H/dd"
 mk good; build good
@@ -69,12 +70,12 @@ h_assert_contains "$out" "drydock-macho-rewrite" "the failure names the drydock"
 mkdir -p "$H/base/usr/local/mavergreen/base"; : > "$H/base/usr/local/mavergreen/base/file"
 comp base dev.mavergreen.base base.pkg
 comp good dev.mavergreen.claude-code cc.pkg
-productbuild --package "$H/base.pkg" --package "$H/cc.pkg" "$H/prod.pkg" >/dev/null 2>&1
+fixture_product "$H/prod.pkg" --package "$H/base.pkg" --package "$H/cc.pkg" >/dev/null 2>&1
 h_assert_ok sh "$VP" "$H/prod.pkg" "$H/dd"
 comp good dev.mavergreen.other other.pkg
-productbuild --package "$H/base.pkg" --package "$H/other.pkg" "$H/noprod.pkg" >/dev/null 2>&1
+fixture_product "$H/noprod.pkg" --package "$H/base.pkg" --package "$H/other.pkg" >/dev/null 2>&1
 rc=0; out="$(sh "$VP" "$H/noprod.pkg" "$H/dd" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a product archive without the claude-code component fails"
 h_assert_contains "$out" "dev.mavergreen.claude-code" "the failure names the identifier"
-h_assert_eq "verify-pkg: extract-component: $H/noprod.pkg has no component dev.mavergreen.claude-code" "$out" "the failure says verify-pkg found it, through extract-component"
+h_assert_eq "verify-pkg: pkg_read: expected one component dev.mavergreen.claude-code in $H/noprod.pkg, found 0" "$out" "the failure says verify-pkg found it, through extract-component"
 h_done

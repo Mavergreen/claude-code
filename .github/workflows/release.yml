@@ -25,8 +25,46 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
+      publish: ${{ steps.ver.outputs.publish }}
+      mode: ${{ steps.ver.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: Derive and check the version and publish decision
+        id: ver
+        env:
+          REPACKAGE: ${{ inputs.repackage }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
+          ver="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product claude-code --mode "$mode")"
+          pub=no
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            if [ "$REPACKAGE" = true ]; then
+              pub=yes
+            else
+              digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+              answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$ver")"
+              echo "release-needed: $answer"
+              if [ "$answer" = PUBLISH ]; then pub=yes; fi
+            fi
+          fi
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product claude-code --version "$ver" \
+            --sha "$GITHUB_SHA" --mode "$mode" --publishing "$pub"
+          { echo "ver=$ver"; echo "publish=$pub"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+
   build:
-    runs-on: macos-26
+    needs: [version-check]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
       ver: ${{ steps.ver.outputs.ver }}
@@ -42,52 +80,29 @@ jobs:
 
       - name: Record the toolchain
         run: |
-          clang --version
-          xcodebuild -version
+          uname -a
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - name: Record the pre-build tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
 
-      - name: Version (YYYYMMDD.N) + publish decision
+      - name: Use the checked version
         id: ver
-        env:
-          REPACKAGE: ${{ inputs.repackage }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          base="$(tr -d '[:space:]' < UPSTREAM_VERSION)"
-          maxn=0
-          for t in $(git tag --list "$base.*"); do
-            n="${t##*.}"
-            case "$n" in ''|*[!0-9]*) : ;; *) [ "$n" -gt "$maxn" ] && maxn="$n" ;; esac
-          done
-          ver="$base.$((maxn + 1))"
-          pub=no
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            if [ "$REPACKAGE" = true ]; then
-              pub=yes
-            else
-              digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-              answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$ver")"
-              echo "release-needed: $answer"
-              if [ "$answer" = PUBLISH ]; then pub=yes; fi
-            fi
-          fi
-          printf '%s\n' "$ver" > VERSION
-          { echo "ver=$ver"; echo "publish=$pub"; } >> "$GITHUB_OUTPUT"
-          echo "version=$ver publish=$pub"
+          printf '%s\n' "${{ needs.version-check.outputs.ver }}" > VERSION
+          { echo "ver=${{ needs.version-check.outputs.ver }}"; echo "publish=${{ needs.version-check.outputs.publish }}"; } >> "$GITHUB_OUTPUT"
 
-      - name: Configure (cross, pinned 10.9 SDK, with the updater)
-        run: shipyard-cmake --preset cross -DCLAUDE_CODE_BUILD_UPDATER=ON
+      - name: Configure (x86_64, pinned 10.9 SDK, with the updater)
+        run: shipyard-cmake --preset x86_64 -DCLAUDE_CODE_BUILD_UPDATER=ON
 
       - name: Build + compat guard
-        run: shipyard-cmake --build --preset cross
+        run: shipyard-cmake --build --preset x86_64
 
       - name: Run the repo's tests
-        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh"
+        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
 
       - name: Locate the build
-        run: echo "BUILD=${TMPDIR:-/tmp}/mm-build/$(basename "$PWD")-cross" >> "$GITHUB_ENV"
+        run: echo "BUILD=${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build}/$(basename "$PWD")-x86_64" >> "$GITHUB_ENV"
 
       - name: Package the .pkg
         run: sh packaging/build-pkg.sh "$BUILD" "${{ steps.ver.outputs.ver }}" "$BUILD/dist/claude-code-${{ steps.ver.outputs.ver }}.pkg"
@@ -180,11 +195,13 @@ jobs:
       SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
   publish:
-    needs: [build, scan, on-mavericks]
+    needs: [version-check, build, scan, on-mavericks]
     if: needs.build.outputs.publish == 'yes'
     permissions:
       contents: write
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
     with:
       version: ${{ needs.build.outputs.ver }}
+      product: claude-code
+      release-mode: ${{ needs.version-check.outputs.mode }}
       artifact: claude-code

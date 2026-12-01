@@ -12,7 +12,6 @@ find_package(MavericksShipyard REQUIRED)
 include(Mavericks)
 include(MavericksMode)
 mavericks_build_mode(MAVERICKS_MODE)
-mavericks_require_expected_mode("${MAVERICKS_MODE}")
 message(STATUS "Claude Code ${CLAUDE_CODE_VERSION}: build mode ${MAVERICKS_MODE}")
 
 option(CLAUDE_CODE_BUILD_UPDATER "Build the Sparkle updater (needs claude-code in the installed shipyard's product registry)" OFF)

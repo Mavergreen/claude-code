@@ -59,5 +59,11 @@ jobs:
               [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one claude-code .pkg in the artifact, found: $*"; exit 1; }
               sudo /usr/sbin/installer -pkg "$1" -target /
             fi
-            status=0; sh tests/e2e/run.sh || status=$?
+            status=0
+            for test in tests/claude-env-test.sh tests/shell-bin-test.sh tests/security-test.sh tests/install-test.sh tests/computer-use-test.sh tests/prune-runtime-test.sh; do
+              sh "$test" || { echo "$test failed (77 is a failure here)"; exit 1; }
+            done
+            sh tests/launcher-test.sh || exit 1
+            sh tests/patch-test.sh || exit 1
+            sh tests/e2e/run.sh || status=$?
             [ "$status" -eq 0 ] || { echo "tests/e2e/run.sh exited $status (77 is a skip, a failure here)"; exit 1; }

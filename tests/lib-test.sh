@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- the launcher library targets Mac OS X 10.9's sh and tools
+# platform: host-agnostic
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup
