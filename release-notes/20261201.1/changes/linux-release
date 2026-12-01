@@ -1,0 +1,1 @@
+Build and package the Mavericks launcher and updater on Linux with the current shipyard toolchain, validate derived release versions before building, and retain launcher and shell compatibility checks on Mavericks.

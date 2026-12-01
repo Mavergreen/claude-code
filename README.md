@@ -39,3 +39,5 @@ Each user can clean up their home directory:
 rm -rf ~/Library/Caches/dev.mavergreen.claude-code ~/Library/Application\ Support/dev.mavergreen.claude-code
 [ "$(readlink ~/.local/bin/claude)" = /usr/local/mavergreen/bin/claude ] && rm -f ~/.local/bin/claude
 ```
+
+Builds use shipyard’s `x86_64` preset on Linux or macOS; release packaging and portable tests run on Linux, and installed launcher, patching, shell compatibility and computer-use acceptance run in a Mavericks VM.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- drives shipyard's stage_product.sh, build_component_pkg.sh and set_install_floor.sh
+# platform: host-agnostic
 #   usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg
 #          Stages tree/, the pinned drydock, the rendered recipe, the docs and the updater under
 #          /usr/local/mavergreen/claude-code, and wraps them in a 10.9.5-floored product archive.

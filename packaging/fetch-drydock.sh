@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- fetches with shipyard_curl and verifies with shasum, as 10.9 and the CI Macs provide
+# platform: host-agnostic
 #   usage: fetch-drydock.sh VERSION OUTDIR
 #          DRYDOCK_RELEASES overrides the base URL that holds vVERSION/drydock-VERSION.pkg and vVERSION/SHA256SUMS;
 #          the binary is extracted from the pkg's dev.mavergreen.drydock component.
