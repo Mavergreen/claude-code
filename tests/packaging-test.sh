@@ -179,6 +179,7 @@ bp() { SHIPYARD_SCRIPTS="$H/sy" sh "$R/packaging/build-pkg.sh" "$H/b" 20261010.1
 rc=0; out="$(bp 2>&1)" || rc=$?
 h_assert_eq 0 "$rc" "build-pkg runs with shipyard's scripts stubbed: $out"
 h_assert_ok test -f "$H/pkgout/cc.pkg"
+h_assert_contains "$(cat "$H/stage.log")" "--slim-host libexec/drydock-macho-rewrite" "the bundled universal patcher is slimmed to the install host"
 h_assert_contains "$(cat "$H/stage.log")" "--version 20261010.1 --requires avxemu --requires recaulk --requires libcxx22>=22.1.8-mavericks.5 --preinstall-hook " "build-pkg requires exactly the products render-recipe lists, in its order"
 case "$out" in *uncommitted*) h_assert_eq "no warning" "$out" "a committed tree/ draws no warning" ;; esac
 printf '# a local edit\n' >> "$R/tree/bin/claude"
