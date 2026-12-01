@@ -13,6 +13,9 @@ h_setup() {
   H_DONE=0
   trap h_teardown EXIT
   unset XDG_DATA_HOME CLAUDE_CODE_CDN CLAUDE_CONFIG_DIR DISABLE_AUTOUPDATER CC_SBIN CC_PYTHON CC_LSOF
+  # platform: Mavericks has /usr/bin/python; Linux runners provide python3 instead.
+  CC_PYTHON="$(command -v python3 || command -v python2.7 || command -v python)"
+  export CC_PYTHON
   H="$(mktemp -d "${TMPDIR:-/tmp}/cc test.XXXXXX")"
   H="$(cd "$H" && pwd -P)"
   export H
