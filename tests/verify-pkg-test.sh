@@ -21,9 +21,10 @@ mk() {
   printf '#!/bin/sh\n' > "$t/libexec/claude-code/prepare"; chmod +x "$t/libexec/claude-code/prepare"
   : > "$t/libexec/claude-code/canonical.pl"
   mkdir -p "$t/libexec/claude-code/claude-bin"; printf '#!/bin/sh\n' > "$t/libexec/claude-code/claude-bin/security"; chmod +x "$t/libexec/claude-code/claude-bin/security"
-  : > "$r/Library/Application Support/Mavergreen/claude-code-updater.app/Info.plist"
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.mavergreen.claude-code-updater</string><key>CFBundleVersion</key><string>1</string></dict></plist>' \
+    > "$r/Library/Application Support/Mavergreen/claude-code-updater.app/Info.plist"
 }
-comp() { fixture_component "$H/$1" "$2" "$H/$3" >/dev/null 2>&1; }
+comp() { fixture_component "$H/$1" "$2" "$H/$3" >/dev/null; }
 build() { comp "$1" dev.mavergreen.claude-code "$1.pkg"; }
 printf 'drydock\n' > "$H/dd"
 mk good; build good
