@@ -1,5 +1,5 @@
 # platform: host-agnostic
-# spec: package tests exercise payload and identity independently of Apple Installer; runtime acceptance stays in the VM.
+# platform: stevedore writes the same package fixtures on Linux and macOS.
 . "$H_REPO/build/msc.sh"
 STEVEDORE="$(sh "$SHIPYARD_SCRIPTS/fetch_stevedore.sh")"
 export STEVEDORE
