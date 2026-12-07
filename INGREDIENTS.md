@@ -26,6 +26,10 @@ The date comes from the newest own-code commit through shipyard’s `release-ver
 - upstream: UPSTREAM_VERSION
 - drydock: components/drydock/version
 
+## Trust
+
+- trust: deviates: Bun's bundled roots unverified against the union (QUEUE NEW)
+
 ## Conformance deviations
 
 - unpinned:tests/readme-test.sh: it asserts that the README gives the end-user install one-liner, which installs the newest release by design; the test fetches nothing. Reconsider if the README's install command ever pins a version.
