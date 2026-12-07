@@ -177,6 +177,20 @@ mkdir -p "$CC_CACHE/2.1.1000-$KEY"; : > "$CC_CACHE/2.1.1000-$KEY/claude"
 h_assert_eq "$CC_CACHE/2.1.1000-$KEY/claude" "$(cc_runnable 2.1.299 2>/dev/null)" "fallback order is numeric: 2.1.1000 is newer than 2.1.289, though it sorts before it as text"
 
 rm -rf "$CC_CACHE" "$H/drydock-refuses"
+cc_build 2.1.289
+printf '2.1.299\n' > "$H/drydock-breaks"
+ERR="$(cc_runnable 2.1.299 2>&1 >/dev/null)"
+h_assert_contains "$ERR" "the patched Claude Code 2.1.299 does not start" "a patched copy that does not start says so"
+h_assert_contains "$ERR" "running 2.1.289" "and names the fallback"
+h_assert_eq "$(cc_entry 2.1.289)" "$(cc_runnable 2.1.299 2>/dev/null)" "and runs the cached version"
+h_assert_absent "$(cc_entry 2.1.299)" "a copy that does not start is never installed"
+h_assert_contains "$(cat "$CC_STATE/last-patch-error")" "exited 127" "last-patch-error gives the exit status"
+h_assert_contains "$(cat "$CC_STATE/last-patch-error")" "fake: cannot start" "and what the copy printed"
+h_assert_eq "0" "$(leftovers)" "and leaves no temp files"
+rm -f "$H/drydock-breaks"
+h_assert_eq "$(cc_entry 2.1.299)" "$(cc_runnable 2.1.299 2>/dev/null)" "a copy that starts is installed"
+
+rm -rf "$CC_CACHE"
 printf '#!/bin/sh\n' > "$CC_VERSIONS/2.1.400"; chmod +x "$CC_VERSIONS/2.1.400"
 h_cdn_publish 2.1.300
 h_cdn_latest 2.1.300

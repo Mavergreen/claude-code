@@ -44,7 +44,26 @@ cc_build() {
     return 3
   fi
   rm -f "$_cc_bt.log"
-  if ! { chmod +x "$_cc_bt" && mv -f "$_cc_bt" "$_cc_be"; }; then
+  if ! chmod +x "$_cc_bt"; then
+    echo "could not install the patched copy as $_cc_be" > "$CC_STATE/last-patch-error"
+    rm -f "$_cc_bt"
+    return 3
+  fi
+  # A copy drydock patched cleanly can still refuse to start on 10.9, as
+  # 2.1.339 did (avxemu, the build id, getsegmentdata). Run it once before it
+  # becomes the entry, so the fallback below covers that too. The alarm
+  # survives the exec and ends a copy that hangs.
+  _cc_sr=0
+  perl -e 'alarm shift; exec {$ARGV[0]} @ARGV or die "$!\n"' 120 "$_cc_bt" --version \
+    < /dev/null > "$_cc_bt.log" 2>&1 || _cc_sr=$?
+  if [ "$_cc_sr" -ne 0 ]; then
+    { echo "the patched copy of Claude Code $_cc_bv exited $_cc_sr running --version:"
+      cat "$_cc_bt.log"; } > "$CC_STATE/last-patch-error"
+    rm -f "$_cc_bt" "$_cc_bt.log"
+    return 5
+  fi
+  rm -f "$_cc_bt.log"
+  if ! mv -f "$_cc_bt" "$_cc_be"; then
     echo "could not install the patched copy as $_cc_be" > "$CC_STATE/last-patch-error"
     rm -f "$_cc_bt"
     return 3
@@ -83,6 +102,8 @@ cc_runnable() {
       cc_runnable "$_cc_rl"
       return
     fi
+  elif [ "$_cc_rr" -eq 5 ]; then
+    _cc_why="the patched Claude Code $_cc_rv does not start (see $CC_STATE/last-patch-error)"
   elif [ "$_cc_rr" -eq 2 ]; then
     _cc_why="could not verify Claude Code $_cc_rv while offline"
   else

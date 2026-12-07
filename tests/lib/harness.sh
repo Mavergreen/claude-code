@@ -142,6 +142,9 @@ recipe="$(mktemp "${TMPDIR:-/tmp}/recipe.XXXXXX")"
 cat > "$recipe"
 cp "$in" "$out"
 printf '# patched-by-fake %s\n' "$(shasum -a 256 "$recipe" | cut -d' ' -f1)" >> "$out"
+if [ -f "$H/drydock-breaks" ] && grep -qx "$(basename "$in")" "$H/drydock-breaks"; then
+  printf 'echo "fake: cannot start" >&2\nexit 127\n' >> "$out"
+fi
 rm -f "$recipe"
 DD
   chmod +x "$_h_bin/drydock-macho-rewrite"
