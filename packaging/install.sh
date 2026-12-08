@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: macOS-only -- installs .pkg products with /usr/sbin/installer on Mac OS X 10.9
 #   usage: curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh
-#          Installs or updates avxemu, recaulk, libcxx22, icu and Claude Code for Mavericks, in that
+#          Installs or updates avxemu, recaulk, libcxx22, icu, computer-use-macosx and Claude Code for Mavericks, in that
 #          order, each from its repo's latest release. MAVERGREEN_RELEASES overrides the base URL that
 #          holds <repo>/releases/latest/download/; MAVERGREEN_INSTALL_ROOT prefixes
 #          /usr/local/mavergreen when reading what is already installed.
@@ -37,7 +37,7 @@ main() {
   trap 'exit 143' TERM
 
   plan=""
-  for pair in avxemu:avxemu recaulk:recaulk libcxx22:clang-22 icu:icu claude-code:claude-code; do
+  for pair in avxemu:avxemu recaulk:recaulk libcxx22:clang-22 icu:icu computer-use-macosx:computer-use-macosx claude-code:claude-code; do
     short="${pair%%:*}"; repo="${pair#*:}"
     url="$base/$repo/releases/latest/download"
     sums="$tmp/$repo.SHA256SUMS"

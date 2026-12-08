@@ -53,6 +53,7 @@ h_assert_eq "recaulk https://github.com/Mavergreen/recaulk/releases/latest 20261
 h_assert_eq "libcxx22 https://github.com/Mavergreen/clang-22/releases/latest 22.1.8-mavericks.5" "$(sed -n 3p "$H/out1/requires")" "libcxx22 line"
 h_assert_eq "icu https://github.com/Mavergreen/icu/releases/latest" "$(sed -n 4p "$H/out1/requires")" "icu line"
 h_assert_eq "computer-use-macosx https://github.com/Mavergreen/computer-use-macosx/releases/latest 20261202.1" "$(sed -n 5p "$H/out1/requires")" "computer-use-macosx line"
+h_assert_eq "$(cut -d' ' -f1 "$H/out1/requires" | tr '\n' ' ')claude-code " "$(sed -n 's/^  for pair in \(.*\); do$/\1/p' "$PK/install.sh" | tr ' ' '\n' | cut -d: -f1 | tr '\n' ' ')" "install.sh installs every required product, in requires order, then claude-code"
 rc=0; out="$(render "$H/dd1" 2>&1)" || rc=$?
 h_assert_eq "2" "$rc" "wrong argument count exits 2"
 h_assert_contains "$out" "usage:" "wrong argument count prints usage"

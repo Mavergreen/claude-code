@@ -62,6 +62,7 @@ release_all() {
   pub recaulk recaulk-20261006.1.pkg
   pub clang-22 mavericks-clang-22-native-22.1.1-mavericks.7.pkg libcxx22-22.1.1-mavericks.7.pkg mavericks-clang-22-cross-22.1.1-mavericks.7.pkg clang22.xml clang22-cross.xml
   pub icu icu-78.3-mavericks.1.pkg
+  pub computer-use-macosx computer-use-macosx-20261202.1.pkg
   pub claude-code claude-code-20261007.1.pkg claude-code.xml install.sh
 }
 installed() {
@@ -84,11 +85,12 @@ install avxemu-20261005.1.pkg payload avxemu-20261005.1.pkg
 install recaulk-20261006.1.pkg payload recaulk-20261006.1.pkg
 install libcxx22-22.1.1-mavericks.7.pkg payload libcxx22-22.1.1-mavericks.7.pkg
 install icu-78.3-mavericks.1.pkg payload icu-78.3-mavericks.1.pkg
+install computer-use-macosx-20261202.1.pkg payload computer-use-macosx-20261202.1.pkg
 install claude-code-20261007.1.pkg payload claude-code-20261007.1.pkg"
 
 fresh; run
 h_assert_eq 0 "$rc" "a fresh install succeeds: $out"
-h_assert_eq "$ALL" "$log" "installs all five, in order, after one sudo -v"
+h_assert_eq "$ALL" "$log" "installs all six, in order, after one sudo -v"
 h_assert_eq "$DONE" "$last" "ends saying to open a new Terminal window, then run claude"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after success"
 
@@ -96,7 +98,7 @@ fresh; H_NOPASSWD=1; export H_NOPASSWD; run; unset H_NOPASSWD
 h_assert_eq 0 "$rc" "an administrator whose sudo needs no password installs without a tty: $out"
 h_assert_eq "sudo -n true
 ${ALL#sudo -v
-}" "$log" "passwordless sudo installs all five without sudo -v, which wants a tty even then"
+}" "$log" "passwordless sudo installs all six without sudo -v, which wants a tty even then"
 case "$out" in *"needs an administrator's password"*) h_assert_eq "no password note" "$out" "passwordless sudo is not told it needs a password" ;; esac
 
 QUIT="Claude Code for Mavericks: Mavericks Forever is installed here. Quit every running claude now: installing removes files it uses."
@@ -120,12 +122,13 @@ h_assert_eq "sudo -v
 install avxemu-20261005.1.pkg payload avxemu-20261005.1.pkg
 install libcxx22-22.1.1-mavericks.7.pkg payload libcxx22-22.1.1-mavericks.7.pkg
 install icu-78.3-mavericks.1.pkg payload icu-78.3-mavericks.1.pkg
+install computer-use-macosx-20261202.1.pkg payload computer-use-macosx-20261202.1.pkg
 install claude-code-20261007.1.pkg payload claude-code-20261007.1.pkg" "$log" "skips the product whose manifest records the release's version"
 h_assert_contains "$out" "recaulk 20261006.1" "names the product it skips"
 
 fresh
 installed avxemu 20261005.1; installed recaulk 20261006.1; installed libcxx22 22.1.1-mavericks.7
-installed icu 78.3-mavericks.1; installed claude-code 20261007.1
+installed icu 78.3-mavericks.1; installed computer-use-macosx 20261202.1; installed claude-code 20261007.1
 run
 h_assert_eq 0 "$rc" "an up-to-date system succeeds: $out"
 h_assert_eq "" "$log" "nothing to install asks for no password"
