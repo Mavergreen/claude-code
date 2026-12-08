@@ -46,7 +46,7 @@ if [ ! -e "$CC_STATE/repick" ]; then cc_prune "$(cc_entry_version "$P")" "$V" ||
 cc_setup_env
 
 _cc_cfg="$CC_TREE/share/claude-code"
-if [ -f "$_cc_cfg/mcp-config.json" ] && [ -x "$_cc_cfg/computer-use/mcp_server.py" ]; then
+if [ -f "$_cc_cfg/mcp-config.json" ] && [ -x "$CC_MG/computer-use-macosx/bin/computer-use-macosx" ]; then
   set -- "--mcp-config=$_cc_cfg/mcp-config.json" "$@"
 fi
 if [ -f "$_cc_cfg/settings.json" ]; then

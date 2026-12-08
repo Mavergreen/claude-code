@@ -134,11 +134,11 @@ h_assert_contains "$out" "missing $RQ" "missing requires file is named"
 h_assert_contains "$out" "exit:1" "missing requires file exits 1"
 cp "$H/requires.orig" "$RQ"
 
-chmod -x "$TREE/share/claude-code/computer-use/mcp_server.py"
+chmod -x "$MG/computer-use-macosx/bin/computer-use-macosx"
 out="$(run mcp list)"
 h_assert_contains "$out" "arg:--settings=" "settings still injected"
 case "$out" in *"--mcp-config="*) h_assert_eq "no mcp-config" "$out" "non-executable server drops --mcp-config" ;; esac
-chmod +x "$TREE/share/claude-code/computer-use/mcp_server.py"
+chmod +x "$MG/computer-use-macosx/bin/computer-use-macosx"
 rm "$TREE/share/claude-code/settings.json"
 out="$(run mcp list)"
 case "$out" in *"--settings="*) h_assert_eq "no settings" "$out" "absent settings.json drops --settings" ;; esac

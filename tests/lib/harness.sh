@@ -31,6 +31,10 @@ h_setup() {
   : > "$_h_mg/avxemu/mavergreen.plist"
   : > "$_h_mg/avxemu/lib/libavxemu.dylib"
   : > "$_h_mg/fakert/mavergreen.plist"
+  mkdir -p "$_h_mg/computer-use-macosx/bin"
+  : > "$_h_mg/computer-use-macosx/mavergreen.plist"
+  printf '#!/bin/sh\n' > "$_h_mg/computer-use-macosx/bin/computer-use-macosx"
+  chmod +x "$_h_mg/computer-use-macosx/bin/computer-use-macosx"
   cat > "$H/bin/sysctl" <<'SYS'
 #!/bin/sh
 case "$*" in

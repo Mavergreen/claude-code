@@ -60,7 +60,7 @@ jobs:
               sudo /usr/sbin/installer -pkg "$1" -target /
             fi
             status=0
-            for test in tests/claude-env-test.sh tests/shell-bin-test.sh tests/security-test.sh tests/install-test.sh tests/computer-use-test.sh tests/prune-runtime-test.sh; do
+            for test in tests/claude-env-test.sh tests/shell-bin-test.sh tests/security-test.sh tests/install-test.sh tests/prune-runtime-test.sh; do
               sh "$test" || { echo "$test failed (77 is a failure here)"; exit 1; }
             done
             sh tests/launcher-test.sh || exit 1

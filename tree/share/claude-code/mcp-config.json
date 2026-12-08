@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "computer-use-mavericks": {
+    "computer-use-macosx": {
       "type": "stdio",
-      "command": "/usr/local/mavergreen/claude-code/share/claude-code/computer-use/mcp_server.py",
+      "command": "/usr/local/mavergreen/computer-use-macosx/bin/computer-use-macosx",
       "args": [],
       "env": {}
     }

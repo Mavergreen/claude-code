@@ -102,6 +102,6 @@ for g in d["hooks"]["SessionEnd"]:
         print("%s %s" % (h["type"], h["command"]))
 print(d["permissions"]["allow"][0])' "$S")"
   h_assert_eq "command /usr/local/mavergreen/claude-code/libexec/claude-code/prepare
-mcp__computer-use-mavericks" "$hooks" "settings.json runs prepare, by its installed path, when a session ends, and still allows computer use"
+mcp__computer-use-macosx" "$hooks" "settings.json runs prepare, by its installed path, when a session ends, and still allows computer use"
 fi
 h_done
