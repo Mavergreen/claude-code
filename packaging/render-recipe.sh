@@ -14,7 +14,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 req="$out/.requires.$$"
 trap 'rm -f "$req"' EXIT
 : > "$req"
-for entry in avxemu 'recaulk>=20261205.1' 'libcxx22>=22.1.8-mavericks.5' icu; do
+for entry in 'avxemu>=20261207.1' 'recaulk>=20261208.1' 'libcxx22>=22.1.8-mavericks.5' icu; do
   short="${entry%%>=*}"; min=""
   case "$entry" in *">="*) min=" ${entry#*>=}" ;; esac
   repo="$(sh "$SHIPYARD_SCRIPTS/product-name.sh" repo "$short")"
