@@ -19,20 +19,27 @@ cc_entry_version() {
   printf '%s\n' "${_cc_ev%-*}"
 }
 
-# One hash of every required product's installed mavergreen.plist: a new
-# avxemu or Recaulk changes it, and so retries a version that did not start.
-cc_requires_key() {
+# Every required product's installed mavergreen.plist, in requires order. An
+# entry records it when built: the patched copy depends on those products
+# (announce-colliding reads libcxx22's bytes, and the start check runs against
+# all of them), so a changed product rebuilds the entry, once, at the next
+# launch, and retries a version that did not start.
+cc_requires_stamp() (
+  set --
   while read -r _cc_qs _cc_qrest || [ -n "$_cc_qs" ]; do
-    [ -n "$_cc_qs" ] || continue
-    printf '%s ' "$_cc_qs"
-    cc_sha256 "$CC_MG/$_cc_qs/mavergreen.plist" 2>/dev/null || echo missing
-  done < "$CC_TREE/share/claude-code/requires" | shasum -a 256 | cut -d' ' -f1
-}
+    [ -n "$_cc_qs" ] && set -- "$@" "$CC_MG/$_cc_qs/mavergreen.plist"
+  done < "$CC_TREE/share/claude-code/requires"
+  [ $# -eq 0 ] || cat "$@" 2>/dev/null
+  :
+)
+
+cc_requires_key() { cc_requires_stamp | shasum -a 256 | cut -d' ' -f1; }
 
 cc_build() {
   _cc_bv="$1"
   _cc_be="$(cc_entry "$_cc_bv")" || exit 1
-  [ -f "$_cc_be" ] && return 0
+  _cc_bs="$(dirname "$_cc_be")/requires.stamp"
+  if [ -f "$_cc_be" ] && cc_requires_stamp | cmp -s - "$_cc_bs"; then return 0; fi
   # A version whose patched copy did not start, with this recipe and these
   # products, falls back at once rather than being patched on every launch.
   _cc_bf="$CC_STATE/failed/$(basename "$(dirname "$_cc_be")")"
@@ -94,6 +101,7 @@ cc_build() {
     rm -f "$_cc_bt"
     return 3
   fi
+  cc_requires_stamp > "$_cc_bs.$$" && mv -f "$_cc_bs.$$" "$_cc_bs" || rm -f "$_cc_bs.$$"
   rm -f "$_cc_bf"
   return 0
 }

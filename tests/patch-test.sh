@@ -14,7 +14,7 @@ h_fake_drydock
 : > "$H/drydock.log"
 
 count() { wc -l < "$H/drydock.log" | tr -d ' '; }
-leftovers() { find "$CC_CACHE" -type f ! -name claude | wc -l | tr -d ' '; }
+leftovers() { find "$CC_CACHE" -type f ! -name claude ! -name requires.stamp | wc -l | tr -d ' '; }
 
 h_cdn_publish 2.1.289
 h_cdn_publish 2.1.290
@@ -206,6 +206,25 @@ printf 'fixed\n' > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
 h_assert_eq "$(cc_entry 2.1.299)" "$(cc_runnable 2.1.299 2>/dev/null)" "a copy that starts after an update is installed"
 h_assert_absent "$CC_STATE/failed/$(basename "$(dirname "$(cc_entry 2.1.299)")")" "and its failure is forgotten"
 : > "$H/root/usr/local/mavergreen/avxemu/mavergreen.plist"
+: > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
+
+rm -rf "$CC_CACHE" "$CC_STATE/failed"
+E="$(cc_runnable 2.1.289 2>/dev/null)"
+BEFORE="$(count)"
+h_assert_eq "$E" "$(cc_runnable 2.1.289 2>/dev/null)" "an entry built against the installed products is used as is"
+h_assert_eq "$BEFORE" "$(count)" "without patching again"
+printf 'libcxx22 updated\n' > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
+h_assert_eq "$E" "$(cc_runnable 2.1.289 2>/dev/null)" "after a required product changes, the same entry path"
+h_assert_eq "$((BEFORE+1))" "$(count)" "is patched again, once"
+cc_runnable 2.1.289 >/dev/null 2>&1
+h_assert_eq "$((BEFORE+1))" "$(count)" "and then used as is"
+printf 'a broken update\n' > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
+printf '2.1.289\n' > "$H/drydock-breaks"
+ERR="$(cc_runnable 2.1.289 2>&1 >/dev/null)"
+h_assert_contains "$ERR" "the patched Claude Code 2.1.289 does not start" "a rebuild that does not start says so"
+h_assert_eq "$E" "$(cc_runnable 2.1.289 2>/dev/null)" "and runs the copy built before the update"
+h_assert_eq "0" "$(grep -c 'cannot start' "$E" || true)" "which the failed rebuild left alone"
+rm -f "$H/drydock-breaks"
 : > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
 
 rm -rf "$CC_CACHE"
