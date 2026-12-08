@@ -19,11 +19,10 @@ cc_entry_version() {
   printf '%s\n' "${_cc_ev%-*}"
 }
 
-# Every required product's installed mavergreen.plist, in requires order. An
-# entry records it when built: the patched copy depends on those products
-# (announce-colliding reads libcxx22's bytes, and the start check runs against
-# all of them), so a changed product rebuilds the entry, once, at the next
-# launch, and retries a version that did not start.
+# platform: the patched copy depends on every required product: drydock's announce-colliding
+#           reads libcxx22's bytes, and the start check runs against all of them. So an entry
+#           records their installed mavergreen.plists, in requires order, and a changed product
+#           rebuilds it once at the next launch and retries a version that did not start.
 cc_requires_stamp() (
   set --
   while read -r _cc_qs _cc_qrest || [ -n "$_cc_qs" ]; do
@@ -40,8 +39,8 @@ cc_build() {
   _cc_be="$(cc_entry "$_cc_bv")" || exit 1
   _cc_bs="$(dirname "$_cc_be")/requires.stamp"
   if [ -f "$_cc_be" ] && cc_requires_stamp | cmp -s - "$_cc_bs"; then return 0; fi
-  # A version whose patched copy did not start, with this recipe and these
-  # products, falls back at once rather than being patched on every launch.
+  # spec: tests/patch-test.sh -- a version whose patched copy did not start, with this recipe and
+  #       these products, falls back at once rather than being patched on every launch
   _cc_bf="$CC_STATE/failed/$(basename "$(dirname "$_cc_be")")"
   _cc_bq="$(cc_requires_key)"
   if [ -f "$_cc_bf" ]; then
@@ -78,10 +77,9 @@ cc_build() {
     rm -f "$_cc_bt"
     return 3
   fi
-  # A copy drydock patched cleanly can still refuse to start on 10.9, as
-  # 2.1.339 did (avxemu, the build id, getsegmentdata). Run it once before it
-  # becomes the entry, so the fallback below covers that too. The alarm
-  # survives the exec and ends a copy that hangs.
+  # platform: a copy drydock patched cleanly can still refuse to start on 10.9, as 2.1.339 did
+  #           (avxemu, the build id, getsegmentdata). Run it once before it becomes the entry, so
+  #           the fallback below covers that too; perl's alarm survives the exec and ends a hang.
   _cc_sr=0
   perl -e 'alarm shift; exec {$ARGV[0]} @ARGV or die "$!\n"' 120 "$_cc_bt" --version \
     < /dev/null > "$_cc_bt.log" 2>&1 || _cc_sr=$?
