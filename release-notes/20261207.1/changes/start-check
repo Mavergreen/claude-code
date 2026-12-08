@@ -1,1 +1,0 @@
-If a new Claude Code version is patched but will not start on Mac OS X 10.9, `claude` now says so and runs the newest cached version that does, instead of failing. The patched copy also keeps its build ID, which Claude Code 2.1.339 requires.
