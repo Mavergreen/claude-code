@@ -1,0 +1,1 @@
+Claude Code's built-in ugrep no longer aborts on Mac OS X 10.9 when it searches with more than one thread.

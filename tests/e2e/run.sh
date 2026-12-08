@@ -240,9 +240,26 @@ open(home + "/.claude.json", "w").write(json.dumps(c))
   pass $_n "$_name ($_r)"
 }
 
-for _c in ${CC_E2E_CHECKS:-1 2 3 4 5 6 7}; do
+check8() {
+  _n=8; _name="built-in ugrep survives worker threads"
+  new_home || { fail $_n "$_name" "no throwaway HOME"; return; }
+  _h="$NEWHOME"
+  ccrun "$_h" 600 "$CLAUDE" --version >/dev/null 2>&1 || { fail $_n "$_name" "claude --version failed, so nothing is patched"; return; }
+  _bin="$(ls -t "$_h"/Library/Caches/dev.mavergreen.claude-code/*/claude 2>/dev/null | head -n 1)"
+  [ -n "$_bin" ] || { fail $_n "$_name" "no patched binary in the cache"; return; }
+  _d="$_h/grepme"
+  mkdir -p "$_d" || { fail $_n "$_name" "could not make the tree"; return; }
+  for _i in 1 2 3 4 5 6 7 8; do echo "x $_i" > "$_d/f$_i"; done
+  _out="$(cd "$_d" && to 120 /usr/bin/perl -e 'exec {$ARGV[0]} @ARGV[1..$#ARGV] or exit 127' "$_bin" ugrep -J4 -r x . 2>&1)"
+  _rc=$?
+  [ "$_rc" -eq 0 ] || { fail $_n "$_name" "ugrep -J4 exited $_rc (132 with 'pointer being freed was not allocated' is libcxx22 freeing what the binary's operator new allocated: is the recipe's weak-def announce line gone?): $(printf '%s' "$_out" | head -n 3)"; return; }
+  [ "$(printf '%s\n' "$_out" | grep -c '^\(\./\)\{0,1\}f[1-8]:x [1-8]$')" -eq 8 ] || { fail $_n "$_name" "ugrep -J4 exited 0 but did not print all eight matches: $_out"; return; }
+  pass $_n "$_name"
+}
+
+for _c in ${CC_E2E_CHECKS:-1 2 3 4 5 6 7 8}; do
   case "$_c" in
-    [1-7]) "check$_c" ;;
+    [1-8]) "check$_c" ;;
     *) fail 0 "CC_E2E_CHECKS" "no check $_c" ;;
   esac
   [ "$HOME" = "$REAL_HOME" ] || { fail 0 environment "HOME leaked: $HOME"; HOME="$REAL_HOME"; }
