@@ -19,10 +19,32 @@ cc_entry_version() {
   printf '%s\n' "${_cc_ev%-*}"
 }
 
+# One hash of every required product's installed mavergreen.plist: a new
+# avxemu or Recaulk changes it, and so retries a version that did not start.
+cc_requires_key() {
+  while read -r _cc_qs _cc_qrest || [ -n "$_cc_qs" ]; do
+    [ -n "$_cc_qs" ] || continue
+    printf '%s ' "$_cc_qs"
+    cc_sha256 "$CC_MG/$_cc_qs/mavergreen.plist" 2>/dev/null || echo missing
+  done < "$CC_TREE/share/claude-code/requires" | shasum -a 256 | cut -d' ' -f1
+}
+
 cc_build() {
   _cc_bv="$1"
   _cc_be="$(cc_entry "$_cc_bv")" || exit 1
   [ -f "$_cc_be" ] && return 0
+  # A version whose patched copy did not start, with this recipe and these
+  # products, falls back at once rather than being patched on every launch.
+  _cc_bf="$CC_STATE/failed/$(basename "$(dirname "$_cc_be")")"
+  _cc_bq="$(cc_requires_key)"
+  if [ -f "$_cc_bf" ]; then
+    _cc_bfq=""
+    IFS= read -r _cc_bfq < "$_cc_bf" || :
+    if [ "$_cc_bfq" = "$_cc_bq" ]; then
+      tail -n +2 "$_cc_bf" > "$CC_STATE/last-patch-error" 2>/dev/null || :
+      return 5
+    fi
+  fi
   _cc_vr=0
   cc_verified "$_cc_bv" || _cc_vr=$?
   case "$_cc_vr" in
@@ -60,6 +82,10 @@ cc_build() {
     { echo "the patched copy of Claude Code $_cc_bv exited $_cc_sr running --version:"
       cat "$_cc_bt.log"; } > "$CC_STATE/last-patch-error"
     rm -f "$_cc_bt" "$_cc_bt.log"
+    if mkdir -p "$CC_STATE/failed"; then
+      { printf '%s\n' "$_cc_bq"; cat "$CC_STATE/last-patch-error"; } > "$_cc_bf.$$" &&
+        mv -f "$_cc_bf.$$" "$_cc_bf" || rm -f "$_cc_bf.$$"
+    fi
     return 5
   fi
   rm -f "$_cc_bt.log"
@@ -68,6 +94,7 @@ cc_build() {
     rm -f "$_cc_bt"
     return 3
   fi
+  rm -f "$_cc_bf"
   return 0
 }
 
