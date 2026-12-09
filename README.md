@@ -33,9 +33,10 @@ sudo mavergreen uninstall claude-code
 curl mavericksforever.com/claude/install.sh | sh
 ```
 
-Each user can clean up their home directory:
+Each user can clean up their home directory (with `XDG_DATA_HOME` set to an absolute path, use it in place of `~/.local/share`):
 
 ```sh
+rm -rf ~/.local/share/claude-code/cache/*-pkg-* ~/.local/share/claude-code/state/rendered/pkg-*
 rm -rf ~/Library/Caches/dev.mavergreen.claude-code ~/Library/Application\ Support/dev.mavergreen.claude-code
 [ "$(readlink ~/.local/bin/claude)" = /usr/local/mavergreen/bin/claude ] && rm -f ~/.local/bin/claude
 ```

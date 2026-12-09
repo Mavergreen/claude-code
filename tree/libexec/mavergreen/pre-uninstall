@@ -2,11 +2,16 @@
 # platform: macOS-only -- shipyard's uninstall hook runs on Mac OS X 10.9
 cat <<'MSG'
 To go back to Mavericks Forever, after this uninstall finishes, rerun https://mavericksforever.com/claude/install.sh
-Each user's home keeps what Claude Code for Mavericks put there:
-  ~/Library/Caches/dev.mavergreen.claude-code (patched copies of Claude Code)
-  ~/Library/Application Support/dev.mavergreen.claude-code (the launcher's records)
+Each user's home keeps what Claude Code for Mavericks put there, under ~/.local/share/claude-code (or under XDG_DATA_HOME, when you set it to an absolute path):
+  cache/*-pkg-* (this package's patched copies of Claude Code)
+  state/rendered/pkg-* (the settings and recipe this package filled in)
+  state/ (the launcher's records, also used by the standalone archive: left in place)
+and the old locations, if the launcher never moved them:
+  ~/Library/Caches/dev.mavergreen.claude-code
+  ~/Library/Application Support/dev.mavergreen.claude-code
   ~/.local/bin/claude, when it is the link to the launcher (it now points at nothing)
 To remove them, each user runs:
+  rm -rf ~/.local/share/claude-code/cache/*-pkg-* ~/.local/share/claude-code/state/rendered/pkg-*
   rm -rf ~/Library/Caches/dev.mavergreen.claude-code ~/Library/Application\ Support/dev.mavergreen.claude-code
   [ "$(readlink ~/.local/bin/claude)" = /usr/local/mavergreen/bin/claude ] && rm -f ~/.local/bin/claude
 MSG

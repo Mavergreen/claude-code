@@ -133,4 +133,60 @@ h_assert_eq "2.1.288-$ID 2.1.289-$ID " "$(clist)" "an lsof that exits 1 with no 
 h_assert_eq "-a -c claude -w -t $CC_CACHE/2.1.286-$ID/claude" "$(cat "$H/lsof.log")" "lsof is asked with -w, so its warnings cannot read as a holder"
 unset CC_LSOF
 
+# spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- the other flavour's patched copies are not this launcher's to prune
+reset 2.1.337
+rm -rf "$CC_CACHE/2.1.337-$ID"
+K="${ID#pkg-}"
+mkdir "$CC_CACHE/2.1.337-pkg-$K" "$CC_CACHE/2.1.337-standalone-bbbbbbbbbbbbbbbb" "$CC_CACHE/2.1.337-pkg-cccccccccccccccc"
+h_assert_ok cc_prune 2.1.337
+h_assert_eq "2.1.337-pkg-$K 2.1.337-standalone-bbbbbbbbbbbbbbbb " "$(clist)" "a pkg launcher removes its own old key and leaves the archive's copy"
+
+# spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- a pkg launcher and an archive launcher alternate; neither prunes the other's entries, old or current
+reset 2.1.337 2.1.338
+rm -rf "$CC_CACHE"/*
+PKG_KEY="$(cc_recipe_key)"
+mkdir -p "$CC_TREE/deps"
+cc_init "$CC_TREE/bin/claude"
+h_assert_eq "standalone" "$(cc_flavour)" "with deps/ the launcher is an archive"
+SA_KEY="$(cc_recipe_key)"
+for v in 2.1.337 2.1.338; do
+  mkdir "$CC_CACHE/$v-pkg-$PKG_KEY" "$CC_CACHE/$v-standalone-$SA_KEY"
+done
+mkdir "$CC_CACHE/2.1.337-pkg-dddddddddddddddd" "$CC_CACHE/2.1.337-standalone-eeeeeeeeeeeeeeee"
+h_assert_ok cc_prune 2.1.338
+h_assert_eq "2.1.337-pkg-$PKG_KEY 2.1.337-pkg-dddddddddddddddd 2.1.337-standalone-$SA_KEY 2.1.338-pkg-$PKG_KEY 2.1.338-standalone-$SA_KEY " "$(clist)" "the archive launcher removes only its own stale key"
+rm -rf "$CC_TREE/deps"
+cc_init "$CC_TREE/bin/claude"
+h_assert_eq "pkg" "$(cc_flavour)" "without deps/ the launcher is the pkg"
+h_assert_ok cc_prune 2.1.338
+h_assert_eq "2.1.337-pkg-$PKG_KEY 2.1.337-standalone-$SA_KEY 2.1.338-pkg-$PKG_KEY 2.1.338-standalone-$SA_KEY " "$(clist)" "the pkg launcher then removes only its own stale key"
+h_assert_ok cc_prune 2.1.338
+h_assert_eq "2.1.337-pkg-$PKG_KEY 2.1.337-standalone-$SA_KEY 2.1.338-pkg-$PKG_KEY 2.1.338-standalone-$SA_KEY " "$(clist)" "pruning again changes nothing"
+
+# spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- stale rendered dirs: this flavour's, other hashes; never the other flavour's
+HASH="$(basename "$(cc_rendered_dir)")"
+R="$CC_STATE/rendered"
+rm -rf "$R"; mkdir -p "$R"
+mkdir "$H/live tree"
+for d in "$HASH" pkg-0123456789abcdef standalone-0123456789abcdef standalone-fedcba9876543210 pkg-1111111111111111 standalone-2222222222222222 pkg-short pkg-0123456789abcdeg other; do
+  mkdir "$R/$d"; : > "$R/$d/settings.json"
+done
+printf '%s\n' "$H/live tree" > "$R/pkg-0123456789abcdef/tree"
+printf '%s\n' "$H/live tree" > "$R/standalone-0123456789abcdef/tree"
+printf '%s\n' "$H/gone tree" > "$R/standalone-fedcba9876543210/tree"
+printf '%s\n' "$H/gone tree" > "$R/pkg-1111111111111111/tree"
+: > "$R/standalone-2222222222222222/tree"
+: > "$R/recipe"; : > "$R/settings.json"; : > "$R/mcp-config.json"; : > "$R/notes"
+ln -s "$H" "$R/pkg-aaaaaaaaaaaaaaaa"
+CC_RENDERED_DIR="$R/$HASH"
+h_assert_ok cc_prune_rendered
+h_assert_eq "$(printf '%s\n' "$HASH" notes other pkg-0123456789abcdef pkg-0123456789abcdeg pkg-aaaaaaaaaaaaaaaa pkg-short standalone-0123456789abcdef | sort | tr '\n' ' ')" "$(ls "$R" | tr '\n' ' ')" "dirs whose tree is gone, empty or unrecorded, of either flavour, go, with the flat files; live trees' dirs, this one, symlinks and other shapes stay"
+h_assert_ok test -d "$H"
+mkdir "$R/standalone-fedcba9876543210"
+h_assert_ok cc_prune_rendered
+h_assert_fails test -e "$R/standalone-fedcba9876543210"
+h_assert_ok test -d "$R/pkg-0123456789abcdef"
+rm -rf "$CC_TREE/deps"
+cc_init "$CC_TREE/bin/claude"
+
 h_done

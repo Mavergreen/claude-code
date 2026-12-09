@@ -146,8 +146,17 @@ cc_rendered() {
   _cc_dn="$_cc_dd/$1"
   _cc_ds="$CC_TREE/share/claude-code/$1"
   [ -f "$_cc_ds" ] || return 1
+  mkdir -p "$_cc_dd" || return 1
+  # spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- the tree file comes first, so a concurrent prune never sees a new dir without one
+  _cc_dr="$(cc_tree_ref)"
+  _cc_dx=""
+  if [ -f "$_cc_dd/tree" ]; then IFS= read -r _cc_dx < "$_cc_dd/tree" || :; fi
+  if [ "$_cc_dx" != "$_cc_dr" ]; then
+    _cc_dt="$(mktemp "$_cc_dd/.tree.XXXXXX")" || return 1
+    if printf '%s\n' "$_cc_dr" > "$_cc_dt" && chmod 644 "$_cc_dt" && mv -f "$_cc_dt" "$_cc_dd/tree"; then :
+    else rm -f "$_cc_dt"; return 1; fi
+  fi
   if ! cc_render "$_cc_ds" 2>/dev/null | cmp -s - "$_cc_dn"; then
-    mkdir -p "$_cc_dd" || return 1
     _cc_dt="$(mktemp "$_cc_dd/.$1.XXXXXX")" || return 1
     if cc_render "$_cc_ds" > "$_cc_dt" && chmod 644 "$_cc_dt" && mv -f "$_cc_dt" "$_cc_dn"; then :
     else rm -f "$_cc_dt"; return 1; fi

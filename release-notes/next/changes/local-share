@@ -1,0 +1,1 @@
+The launcher's per-user files now live in the .local/share/claude-code folder of your home directory, and the old ones move there on first run.

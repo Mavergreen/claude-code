@@ -101,6 +101,19 @@ h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$OURS
 h_assert_contains "$out" "env:MAVERGREEN_USER_CLAUDE_ENV_FILE
 " "no user env file is saved when none was inherited"
 h_assert_eq "yes" "$([ -d "$HOME/Library/Caches" ] && echo yes || echo no)" "after a launch ~/Library/Caches exists, so avxemu can keep its load-time cache (without it every process pays seconds)"
+# spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- the launcher moves the old per-user files in before it starts, and says so
+OLDS="$HOME/Library/Application Support/dev.mavergreen.claude-code"
+OLDC="$HOME/Library/Caches/dev.mavergreen.claude-code"
+mkdir -p "$OLDS" "$OLDC/2.1.100-abc"
+printf 'kept\n' > "$OLDS/moved-by-launcher"
+printf '#!/bin/sh\nexit 1\n' > "$H/lsof-free"; chmod +x "$H/lsof-free"
+out="$(CC_LSOF="$H/lsof-free" run x)"
+h_assert_eq "kept" "$(cat "$HOME/.local/share/claude-code/state/moved-by-launcher")" "a launch moves the old state into ~/.local/share/claude-code/state"
+h_assert_fails test -e "$OLDS"
+h_assert_fails test -e "$OLDC"
+h_assert_contains "$out" "claude: the launcher's files now live in $HOME/.local/share/claude-code" "and says so"
+out="$(run x)"
+case "$out" in *"now live in"*) h_assert_eq "no message" "$out" "and says nothing the second time" ;; esac
 
 out="$(CLAUDE_ENV_FILE="$H/my env" run x)"
 h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$OURS
@@ -300,6 +313,14 @@ standalone() {
 " "$2: and its own CLAUDE_ENV_FILE"
   h_assert_ok cmp -s "$H/drydock-recipe" "$(rdir "$_ss" standalone "$_st")/recipe"
   h_assert_eq "$(recipe_fields "$_sc/deps")" "$(fields "$_sr/recipe" 2>/dev/null)" "$2: a trial archive leaves the installed archive's rendered files alone"
+  h_assert_eq "$_sc" "$(cat "$_sr/tree")" "$2: a rendered dir records the tree it was rendered for"
+  out="$(run x)"
+  h_assert_ok test -d "$(rdir "$_ss" standalone "$_st")"
+  h_assert_ok test -d "$_sr"
+  rm -rf "$H/Down loads"
+  out="$(run x)"
+  h_assert_absent "$(rdir "$_ss" standalone "$_st")" "$2: once the trial tree is gone, the next launch prunes its rendered dir"
+  h_assert_ok test -d "$_sr"
   rm -rf "$H/Down loads"
   rm -f "$HOME/.local/bin/claude"
   ln -s "$MG/bin/claude" "$HOME/.local/bin/claude"
@@ -308,7 +329,7 @@ h_assert_contains "$HOME" " " "HOME holds a space"
 cksum "$RP"/* > "$H/pkg-rendered"
 standalone "$HOME/.local/share" "archive"
 h_assert_eq "$(cat "$H/pkg-rendered")" "$(cksum "$RP"/*)" "archives under the same HOME leave the pkg's rendered files alone"
-h_assert_eq "3" "$(ls "$ST/rendered" | wc -l | tr -d ' ')" "the pkg, the installed archive and a trial archive each get a rendered directory"
+h_assert_eq "2" "$(ls "$ST/rendered" | wc -l | tr -d ' ')" "the pkg and the installed archive each keep a rendered directory; the trial's tree is gone, so its dir was pruned"
 XDG_DATA_HOME="$H/xdg da&ta|x"; export XDG_DATA_HOME
 standalone "$XDG_DATA_HOME" "archive under an XDG_DATA_HOME with a space, & and |"
 unset XDG_DATA_HOME

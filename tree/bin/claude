@@ -13,11 +13,12 @@ while [ -L "$_cc_s" ]; do
   esac
 done
 _cc_x="$(CDPATH= cd -P "$(dirname "$_cc_s")" && pwd -P)/../libexec/claude-code" || exit 1
-for _cc_m in lib fetch select patch takeover prune env; do
+for _cc_m in lib fetch select patch takeover prune migrate env; do
   . "$_cc_x/$_cc_m.sh" || exit 1
 done
 
 cc_init "$0"
+cc_migrate || :
 
 _cc_cpu="$(PATH="${PATH:+$PATH:}${CC_SBIN:-/usr/sbin}" sysctl -n machdep.cpu.features 2>/dev/null)" || _cc_cpu=""
 case "$_cc_cpu" in
@@ -45,6 +46,7 @@ CC_RECIPE_KEY="$(cc_recipe_key)" || { cc_record_intent "$@"; exit 1; }
 P=$(cc_runnable "$V") || { cc_record_intent "$@"; exit 1; }
 cc_record_intent "$@"
 if [ ! -e "$CC_STATE/repick" ]; then cc_prune "$(cc_entry_version "$P")" "$V" || :; fi
+cc_prune_rendered || :
 
 cc_setup_env
 # platform: avxemu keeps its load-time cache in ~/Library/Caches and does not create it; without
