@@ -1,11 +1,28 @@
 #!/bin/sh
 # platform: macOS-only -- drives an installed claude-code on Mac OS X 10.9
 #   usage: sh tests/e2e/run.sh   (exit 77 unless 10.9 with the product installed; checks 5-6 also need CC_E2E_REAL_ACCOUNT=1;
-#          CC_E2E_CHECKS="1 7" runs only those checks)
+#          CC_E2E_CHECKS="1 7" runs only those checks;
+#          CC_E2E_FORM=pkg (the default) drives the pkg's launcher by its absolute path under /usr/local/mavergreen;
+#          CC_E2E_FORM=standalone drives ~/.local/bin/claude, as install.sh with no argument links it)
 
 MG=/usr/local/mavergreen
-CLAUDE="$MG/claude-code/bin/claude"
-LIBX="$MG/claude-code/libexec/claude-code"
+FORM="${CC_E2E_FORM:-pkg}"
+case "$FORM" in
+  pkg)
+    CLAUDE="$MG/claude-code/bin/claude"
+    LIBX="$MG/claude-code/libexec/claude-code"
+    ;;
+  standalone)
+    # spec: packaging/install.sh install_standalone -- the archive lives under $XDG_DATA_HOME or ~/.local/share, current points at it
+    case "${XDG_DATA_HOME-}" in
+      /*) SA_SHARE="$XDG_DATA_HOME/claude-code" ;;
+      *) SA_SHARE="$HOME/.local/share/claude-code" ;;
+    esac
+    CLAUDE="$HOME/.local/bin/claude"
+    LIBX="$SA_SHARE/current/libexec/claude-code"
+    ;;
+  *) echo "FAIL: CC_E2E_FORM is '$FORM', not pkg or standalone"; exit 1 ;;
+esac
 TTIDLE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/ttidle.py"
 FAILS=0
 HOMES=""
@@ -15,7 +32,11 @@ case "$(sw_vers -productVersion 2>/dev/null)" in
   10.9|10.9.*) ;;
   *) echo "SKIP: not Mac OS X 10.9"; exit 77 ;;
 esac
-[ -f "$MG/claude-code/mavergreen.plist" ] || { echo "SKIP: claude-code is not installed"; exit 77; }
+if [ "$FORM" = standalone ]; then
+  [ -d "$SA_SHARE/current/deps" ] && [ -x "$CLAUDE" ] || { echo "SKIP: the claude-code archive is not installed"; exit 77; }
+else
+  [ -f "$MG/claude-code/mavergreen.plist" ] || { echo "SKIP: claude-code is not installed"; exit 77; }
+fi
 
 REAL_HOME="$HOME"
 [ "${CC_E2E_REAL_ACCOUNT-}" = 1 ] && echo "WARNING: CC_E2E_REAL_ACCOUNT=1 takes over the real account's Claude Code from Mavericks Forever"
@@ -98,7 +119,12 @@ check1() {
   _out="$(ccrun "$_h" 600 "$CLAUDE" --version 2>&1)"
   has_version "$_out" "$_want" || { fail $_n "$_name" "--version printed '$_out', wanted $_want"; return; }
   _t="$(readlink "$_h/.local/bin/claude" 2>/dev/null)"
-  [ "$_t" = "$MG/bin/claude" ] || { fail $_n "$_name" "~/.local/bin/claude -> '$_t', wanted $MG/bin/claude"; return; }
+  if [ "$FORM" = standalone ]; then
+    # spec: tree/libexec/claude-code/takeover.sh cc_claim_link -- an archive run where current does not name it, as in a throwaway HOME, leaves the link alone
+    [ -z "$_t" ] && [ ! -e "$_h/.local/bin/claude" ] || { fail $_n "$_name" "a trial run claimed ~/.local/bin/claude -> '$_t'"; return; }
+  else
+    [ "$_t" = "$MG/bin/claude" ] || { fail $_n "$_name" "~/.local/bin/claude -> '$_t', wanted $MG/bin/claude"; return; }
+  fi
   pass $_n "$_name"
 }
 
@@ -257,9 +283,21 @@ check8() {
   pass $_n "$_name"
 }
 
-for _c in ${CC_E2E_CHECKS:-1 2 3 4 5 6 7 8}; do
+# spec: tree/libexec/claude-code/takeover.sh cc_claim_link -- whichever launcher ran last owns the real account's link, so after
+#       this form's launcher has run there, the link must lead to it and not to the other form's
+check9() {
+  _n=9; _name="the real account's link leads to this form's launcher"
+  real_account $_n "$_name" || return
+  to 600 env HOME="$REAL_HOME" "$CLAUDE" --version >/dev/null 2>&1 || { fail $_n "$_name" "claude --version failed"; return; }
+  _t="$(readlink "$REAL_HOME/.local/bin/claude" 2>/dev/null)"
+  if [ "$FORM" = standalone ]; then _want="$SA_SHARE/current/bin/claude"; else _want="$MG/bin/claude"; fi
+  [ "$_t" = "$_want" ] || { fail $_n "$_name" "~/.local/bin/claude -> '$_t', wanted $_want"; return; }
+  pass $_n "$_name ($FORM)"
+}
+
+for _c in ${CC_E2E_CHECKS:-1 2 3 4 5 6 7 8 9}; do
   case "$_c" in
-    [1-8]) "check$_c" ;;
+    [1-9]) "check$_c" ;;
     *) fail 0 "CC_E2E_CHECKS" "no check $_c" ;;
   esac
   [ "$HOME" = "$REAL_HOME" ] || { fail 0 environment "HOME leaked: $HOME"; HOME="$REAL_HOME"; }

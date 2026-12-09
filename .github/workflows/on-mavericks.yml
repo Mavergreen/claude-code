@@ -5,6 +5,8 @@ name: on-mavericks
 #       Claude Code runs through avxemu. A skip (77) fails here: this job exists so that it runs.
 # platform: under KVM the guest is only TOLD there is no AVX2; the runner's CPU still executes AVX2,
 #       so this catches avxemu emulating wrongly (the 2026-08 spin) but not a site it misses.
+# spec: packaging/install.sh -- with no artifact the job installs the latest release's archive, so that release must
+#       carry one; the job goes red if a release ever ships without it, which is meant
 on:
   workflow_call:
     inputs:
@@ -53,6 +55,26 @@ jobs:
             f="$(sysctl -n machdep.cpu.features machdep.cpu.leaf7_features | tr '\n' ' ')"
             case " $f " in *" AVX2 "*) echo "the guest reports AVX2 ($f); this job exists to hide it"; exit 1 ;; esac
             case " $f " in *" AVX1.0 "*) ;; *) echo "the guest reports no AVX ($f); the launcher needs it"; exit 1 ;; esac
+            # spec: packaging/install.sh -- with no argument it installs the standalone archive, from the run's own
+            #       dist through MAVERGREEN_RELEASES when there is one (SHA256SUMS is made here, over that archive), else the latest release
+            if [ "$WANT_PKG" = yes ]; then
+              set -- dist/claude-code-*-macos-x86_64.tar.gz
+              [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one claude-code standalone archive in the artifact, found: $*"; exit 1; }
+              rel="$(mktemp -d "${TMPDIR:-/tmp}/rel.XXXXXX")"
+              mkdir -p "$rel/claude-code/releases/latest/download"
+              cp "$1" "$rel/claude-code/releases/latest/download/"
+              sums="$(shasum -a 256 "$1")" || exit 1
+              printf '%s\n' "$sums" | sed 's|  .*/|  |' > "$rel/claude-code/releases/latest/download/SHA256SUMS" || exit 1
+              MAVERGREEN_RELEASES="file://$rel" sh packaging/install.sh
+            else
+              sh packaging/install.sh
+            fi
+            [ "$(readlink "$HOME/.local/bin/claude")" = "$HOME/.local/share/claude-code/current/bin/claude" ] || { echo "install.sh did not link ~/.local/bin/claude to the archive's launcher"; exit 1; }
+            # spec: tests/e2e/run.sh -- CC_E2E_FORM=standalone drives ~/.local/bin/claude; the pkg pass below drives /usr/local/mavergreen's launcher by absolute path
+            status=0
+            CC_E2E_FORM=standalone sh tests/e2e/run.sh || status=$?
+            [ "$status" -eq 0 ] || echo "tests/e2e/run.sh on the standalone archive exited $status (77 is a skip, a failure here)"
+            standalone_status=$status
             sh packaging/install.sh --pkg
             if [ "$WANT_PKG" = yes ]; then
               set -- dist/claude-code-*.pkg
@@ -65,5 +87,6 @@ jobs:
             done
             sh tests/launcher-test.sh || exit 1
             sh tests/patch-test.sh || exit 1
-            sh tests/e2e/run.sh || status=$?
-            [ "$status" -eq 0 ] || { echo "tests/e2e/run.sh exited $status (77 is a skip, a failure here)"; exit 1; }
+            CC_E2E_FORM=pkg sh tests/e2e/run.sh || status=$?
+            [ "$status" -eq 0 ] || echo "tests/e2e/run.sh on the pkg exited $status (77 is a skip, a failure here)"
+            [ "$standalone_status" -eq 0 ] && [ "$status" -eq 0 ] || exit 1
