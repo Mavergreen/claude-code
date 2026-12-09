@@ -10,16 +10,18 @@ This product is **its own upstream**: nothing external releases it.
 | MacOSX10.9 SDK, CMake modules, compat guard, packaging and signing scripts | `Mavergreen/shipyard@v1` | ✅ github-actions manager tracks the tag | `@v1` moves without the pin changing, so nothing repackages by itself |
 | Sparkle, in the updater | shipyard's `fetch_sparkle_framework.sh`, pinned by hash there | ❌ untrackable here: shipyard owns that pin | follows shipyard |
 | drydock-macho-rewrite, the patcher the launcher runs on Claude Code | `components/drydock/version`, verified against its release's `SHA256SUMS` at package time | ✅ github-releases manager tracks `Mavergreen/drydock` | a bump repackages via the ingredient-bump workflow |
-| avxemu, the AVX emulator the launcher preloads | `components/avxemu/version`, a release tag `YYYYMMDD.N`, fetched with `fetch_product_pkg.sh` | ✅ github-releases manager tracks `Mavergreen/avxemu` | a bump repackages the archive |
+| avxemu, the AVX emulator the launcher preloads | `components/avxemu/version`, a release tag `YYYYMMDD.N`, fetched with `fetch_product_tar.sh` | ✅ github-releases manager tracks `Mavergreen/avxemu` | a bump repackages the archive |
 | Recaulk, the compatibility library | `components/recaulk/version`, a release tag `YYYYMMDD.N` | ✅ github-releases manager tracks `Mavergreen/recaulk` | a bump repackages the archive |
 | libcxx22, the libc++ runtime | `components/libcxx22/version`, a `Mavergreen/clang-22` release tag | ✅ github-releases manager tracks `Mavergreen/clang-22` | a bump repackages the archive |
 | icu, the ICU libraries | `components/icu/version`, a release tag `<major>.<minor>-mavericks.N` | ✅ github-releases manager tracks `Mavergreen/icu` | a bump repackages the archive |
 | computer-use-macosx, the MCP server | `components/computer-use-macosx/version`, a release tag `YYYYMMDD.N` | ✅ github-releases manager tracks `Mavergreen/computer-use-macosx` | a bump repackages the archive |
 
 Bundled, so ingredients: avxemu, recaulk, libcxx22, icu and computer-use-macosx are still required at install time
-(`--requires`), and the standalone archive also bundles each one's pkg under `deps/SHORT`, as
-`packaging/claude-code.standalone-bundled` lists. The pkg does not ship them. Each is fetched with shipyard's
-`fetch_product_pkg.sh SHORT VERSION DEST` at its pin, which libcxx22 reads from the Mavergreen/clang-22 repo.
+(`--requires`), and the standalone archive also bundles each one's own macOS standalone archive,
+`SHORT-VERSION-macos-x86_64.tar.gz`, unpacked under `deps/SHORT`, as `packaging/claude-code.standalone-bundled`
+lists. The pkg does not ship them. Each is fetched with shipyard's
+`fetch_product_tar.sh --platform macos-x86_64 SHORT VERSION DEST` at its pin, verified against that release's
+`SHA256SUMS`, with no pkg fallback; libcxx22's comes from the Mavergreen/clang-22 release.
 Claude Code is fetched on the user's Mac, verified, and never shipped.
 
 ## Versioning

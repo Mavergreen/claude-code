@@ -273,6 +273,24 @@ rc=0; out="$(bp "$H/bad/claude-code-20261010.2-macos-x86_64.tar.gz" 2>&1)" || rc
 h_assert_eq 1 "$rc" "an archive of another version is refused"
 h_assert_contains "$out" "is not $SAN" "and build-pkg says why"
 
+# spec: INGREDIENTS.md "Bundled" -- each requirement comes from its own pinned macOS standalone archive, never its pkg
+cat > "$H/sy/fetch_product_tar.sh" <<STUB
+#!/bin/sh
+printf '%s\n' "\$*" >> "$H/fetch.log"
+[ "\$1" = --platform ] && [ "\$2" = macos-x86_64 ] || { echo "not a macOS standalone archive: \$*" >&2; exit 2; }
+rm -rf "\$5"; mkdir -p "\$5"; cp -Rp "$H/bundles/\$3/." "\$5/"; rm -f "\$5/mavergreen.plist"
+# platform: fetch_product_tar.sh stamps each tree it verifies with these two files (product-tar.py)
+: > "\$5/.mavergreen-archive-sha256"; : > "\$5/.mavergreen-tree-verified"; printf '%s\n' "\$5"
+STUB
+printf '#!/bin/sh\necho "fetch_product_pkg: not for the archive" >&2; exit 1\n' > "$H/sy/fetch_product_pkg.sh"
+rc=0; sa3="$(SHIPYARD_SCRIPTS="$H/sy" sh "$R/packaging/build-standalone.sh" "$V" "$H/saout3" 2>"$H/bs.err")" || rc=$?
+h_assert_eq 0 "$rc" "build-standalone fetches each requirement's standalone archive: $(cat "$H/bs.err")"
+want=""
+while read -r short _p; do want="$want--platform macos-x86_64 $short $(cat "$R/components/$short/version") "; done < "$R/packaging/claude-code.standalone-bundled"
+h_assert_eq "$want" "$(sed 's/ [^ ]*$//' "$H/fetch.log" 2>/dev/null | tr '\n' ' ')" "one macOS standalone archive per bundled requirement, at its pin, in list order"
+tar -tzf "${sa3:-/dev/null}" 2>/dev/null | sed 's|/$||' > "$H/sa3.list" || :
+h_assert_eq 1 "$(grep -cx "claude-code-$V/deps/recaulk/lib/libRecaulkSystem.dylib" "$H/sa3.list")" "a fetched archive's tree lands under deps/SHORT"
+h_assert_eq 0 "$(grep -c '/\.mavergreen-' "$H/sa3.list" || :)" "the fetcher's verification stamps stay out of the archive"
 printf '# a local edit\n' >> "$R/tree/bin/claude"
 : > "$R/tree/untracked"
 rc=0; sa2="$(bs "$H/saout2" 2>"$H/bs.err")" || rc=$?

@@ -12,7 +12,7 @@
     },
     {
       "customType": "regex",
-      "description": "The avxemu pin: a Mavergreen/avxemu release tag, bare, YYYYMMDD.N. The standalone archive bundles its pkg under deps/avxemu.",
+      "description": "The avxemu pin: a Mavergreen/avxemu release tag, bare, YYYYMMDD.N. The standalone archive bundles its macOS standalone archive under deps/avxemu.",
       "managerFilePatterns": ["/^components/avxemu/version$/"],
       "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
       "depNameTemplate": "Mavergreen/avxemu",
@@ -21,7 +21,7 @@
     },
     {
       "customType": "regex",
-      "description": "The Recaulk pin: a Mavergreen/recaulk release tag, bare, YYYYMMDD.N. The standalone archive bundles its pkg under deps/recaulk.",
+      "description": "The Recaulk pin: a Mavergreen/recaulk release tag, bare, YYYYMMDD.N. The standalone archive bundles its macOS standalone archive under deps/recaulk.",
       "managerFilePatterns": ["/^components/recaulk/version$/"],
       "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
       "depNameTemplate": "Mavergreen/recaulk",
@@ -30,7 +30,7 @@
     },
     {
       "customType": "regex",
-      "description": "The libcxx22 pin: a Mavergreen/clang-22 release tag, bare, as libcxx22 is released from that repo. The standalone archive bundles its pkg under deps/libcxx22.",
+      "description": "The libcxx22 pin: a Mavergreen/clang-22 release tag, bare, as libcxx22 is released from that repo. The standalone archive bundles its macOS standalone archive under deps/libcxx22.",
       "managerFilePatterns": ["/^components/libcxx22/version$/"],
       "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
       "depNameTemplate": "Mavergreen/clang-22",
@@ -39,7 +39,7 @@
     },
     {
       "customType": "regex",
-      "description": "The icu pin: a Mavergreen/icu release tag, bare, <major>.<minor>-mavericks.N. The standalone archive bundles its pkg under deps/icu.",
+      "description": "The icu pin: a Mavergreen/icu release tag, bare, <major>.<minor>-mavericks.N. The standalone archive bundles its macOS standalone archive under deps/icu.",
       "managerFilePatterns": ["/^components/icu/version$/"],
       "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
       "depNameTemplate": "Mavergreen/icu",
@@ -48,7 +48,7 @@
     },
     {
       "customType": "regex",
-      "description": "The computer-use-macosx pin: a Mavergreen/computer-use-macosx release tag, bare, YYYYMMDD.N. The standalone archive bundles its pkg under deps/computer-use-macosx.",
+      "description": "The computer-use-macosx pin: a Mavergreen/computer-use-macosx release tag, bare, YYYYMMDD.N. The standalone archive bundles its macOS standalone archive under deps/computer-use-macosx.",
       "managerFilePatterns": ["/^components/computer-use-macosx/version$/"],
       "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
       "depNameTemplate": "Mavergreen/computer-use-macosx",

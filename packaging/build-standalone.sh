@@ -1,12 +1,12 @@
 #!/bin/sh
-# platform: host-agnostic -- shipyard's stage_standalone.sh, fetch_product_pkg.sh and check-standalone-archive.sh run on any host
+# platform: host-agnostic -- shipyard's stage_standalone.sh, fetch_product_tar.sh (with python3) and check-standalone-archive.sh run on any host
 #   usage: build-standalone.sh VERSION OUT-DIR
 #          The standalone archive, the release's primary form: OUT-DIR/claude-code-VERSION-macos-x86_64.tar.gz,
 #          whose path it prints. VERSION is the release's YYYYMMDD.N. It holds tree/ as committed at
 #          HEAD (the launcher), less the pkg-only libexec/mavergreen, plus the pinned drydock, the
 #          rendered recipe, recipe-id and requires, share/claude-code/version, the LICENSE and README,
 #          and each requirement packaging/claude-code.standalone-bundled names, unpacked from that
-#          product's pinned release (components/SHORT/version) without its manifest. Unpacked anywhere,
+#          product's own macOS standalone archive at its pin (components/SHORT/version). Unpacked anywhere,
 #          it runs Claude Code with nothing else from Mavergreen. build-pkg.sh derives the pkg from it.
 #          CC_STANDALONE_BUNDLES=DIR takes each SHORT's tree from DIR/SHORT instead of its release (the tests).
 set -eu
@@ -55,11 +55,13 @@ while read -r short path || [ -n "$short" ]; do
     [ -f "$pin" ] || die "no components/$short/version to bundle $short from"
     src="$work/fetched/$short"
     mkdir -p "$work/fetched"
-    sh "$SHIPYARD_SCRIPTS/fetch_product_pkg.sh" "$short" "$(tr -d '[:space:]' < "$pin")" "$src" >/dev/null
+    # spec: INGREDIENTS.md "Bundled" -- each requirement's own standalone archive, never its pkg
+    sh "$SHIPYARD_SCRIPTS/fetch_product_tar.sh" --platform macos-x86_64 "$short" "$(tr -d '[:space:]' < "$pin")" "$src" >/dev/null
   fi
   mkdir -p "$T/$path"
   cp -Rp "$src/." "$T/$path/"
-  rm -f "$T/$path/mavergreen.plist"
+  # platform: fetch_product_tar.sh stamps the tree it verified (product-tar.py); a stand-in bundle may carry a manifest
+  rm -f "$T/$path/mavergreen.plist" "$T/$path/.mavergreen-archive-sha256" "$T/$path/.mavergreen-tree-verified"
 done < "$REPO/packaging/claude-code.standalone-bundled"
 find "$ROOT" -name '._*' -delete
 mkdir -p "$OUTDIR"
