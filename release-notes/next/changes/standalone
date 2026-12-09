@@ -1,0 +1,1 @@
+The installer now installs the standalone archive in your home directory by default, and installs the pkgs only when run with --pkg.

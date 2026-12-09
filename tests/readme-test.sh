@@ -23,6 +23,8 @@ h_assert_contains "$ALL" "Wowfunhappy" "README credits Wowfunhappy"
 USE="$(section "How to use")"
 CURL='curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh'
 h_assert_contains "$USE" "$CURL" "How to use gives the one-command install"
+h_assert_ok in_order "$USE" "$CURL" "$CURL -s -- --pkg"
+h_assert_contains "$USE" "whichever ran last" "How to use says which claude runs with both installed"
 h_assert_contains "$USE" "AVX" "How to use names the CPU requirement"
 
 BACK="$(section "Go back to Mavericks Forever")"

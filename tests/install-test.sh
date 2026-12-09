@@ -76,7 +76,7 @@ fresh() {
   : > "$H/run.log"
   release_all
 }
-run() { rc=0; out="$(sh "$I" 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"; }
+run() { rc=0; out="$(sh "$I" --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"; }
 DONE="Claude Code for Mavericks: done. Open a new Terminal window, then run claude."
 tmp_left() { ls -A "$H/tmp"; }
 
@@ -231,9 +231,9 @@ h_assert_eq "" "$log" "a missing SHA256SUMS installs nothing"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after a fetch failure"
 
 fresh
-rc=0; out="$(cat "$I" | sh 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"
+rc=0; out="$(cat "$I" | sh -s -- --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"
 h_assert_eq 0 "$rc" "works when piped into sh: $out"
-h_assert_eq "$ALL" "$log" "piped into sh, installs all five in order"
+h_assert_eq "$ALL" "$log" "piped into sh with --pkg, installs all six in order"
 h_assert_eq "$DONE" "$last" "piped into sh, ends saying what to do next"
 h_assert_eq "" "$(tmp_left)" "piped into sh, the temp dir is removed"
 

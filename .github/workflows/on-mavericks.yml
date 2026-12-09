@@ -53,7 +53,7 @@ jobs:
             f="$(sysctl -n machdep.cpu.features machdep.cpu.leaf7_features | tr '\n' ' ')"
             case " $f " in *" AVX2 "*) echo "the guest reports AVX2 ($f); this job exists to hide it"; exit 1 ;; esac
             case " $f " in *" AVX1.0 "*) ;; *) echo "the guest reports no AVX ($f); the launcher needs it"; exit 1 ;; esac
-            sh packaging/install.sh
+            sh packaging/install.sh --pkg
             if [ "$WANT_PKG" = yes ]; then
               set -- dist/claude-code-*.pkg
               [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one claude-code .pkg in the artifact, found: $*"; exit 1; }

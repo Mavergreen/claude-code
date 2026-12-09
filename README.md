@@ -19,6 +19,16 @@ The installer will check.
 curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh
 ```
 
+That installs the standalone archive in your home directory, as you: it unpacks under `~/.local/share/claude-code` and links `~/.local/bin/claude`, which must be in your `PATH`. Its only use of `sudo` is to remove Mavericks Forever's `/usr/local/bin/claude` and `rg`, when they are there. Run it again to update.
+
+To install the `.pkg` products instead, system-wide with `sudo` and kept current by their updaters:
+
+```sh
+curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh -s -- --pkg
+```
+
+With both installed, `~/.local/bin/claude` runs whichever ran last, and the installer without `--pkg` says the pkg is there too.
+
 If you're upgrading from the Mavericks Forever installer:
 
 - Quit every running `claude` first
