@@ -21,10 +21,27 @@ h_cdn_publish 2.1.290
 cc_fetch 2.1.289
 cc_fetch 2.1.290
 
-ID="$(cut -c1-16 "$CC_TREE/share/claude-code/recipe-id")"
-E289="$CC_CACHE/2.1.289-$ID/claude"
-h_assert_eq "$E289" "$(cc_entry 2.1.289)" "entry path uses the first 16 hex of the recipe id"
+DD="$CC_TREE/libexec/drydock-macho-rewrite"
+key() { cat "$CC_STATE/rendered/recipe" "$DD" | shasum -a 256 | cut -c1-16; }
+h_assert_eq "$(cc_data_home)/claude-code/cache" "$CC_CACHE" "the cache is under the data home"
+h_assert_eq "$(cc_data_home)/claude-code/state" "$CC_STATE" "and so is the state"
+cc_recipe_key >/dev/null
+ID="$(key)"
+h_assert_eq "$ID" "$(cc_recipe_key)" "the recipe key is the first 16 hex of sha256 of the rendered recipe then drydock"
+E289="$CC_CACHE/2.1.289-pkg-$ID/claude"
+h_assert_eq "$E289" "$(cc_entry 2.1.289)" "entry path names the version, the flavour and the recipe key"
 h_assert_eq "2.1.289" "$(cc_entry_version "$E289")" "an entry path names its version"
+mkdir "$CC_TREE/deps"
+h_assert_eq "standalone" "$(cc_flavour)" "a tree with deps/ is the standalone flavour"
+h_assert_eq "$CC_CACHE/2.1.289-standalone-$ID/claude" "$(cc_entry 2.1.289)" "a standalone entry names its flavour"
+h_assert_eq "2.1.289" "$(cc_entry_version "$CC_CACHE/2.1.289-standalone-$ID/claude")" "a standalone entry path names its version"
+rmdir "$CC_TREE/deps"
+h_assert_eq "pkg" "$(cc_flavour)" "a tree without deps/ is the pkg flavour"
+h_assert_eq "$CC_CACHE/2.1.289-pkg-0123456789abcdef/claude" "$(CC_RECIPE_KEY=0123456789abcdef; cc_entry 2.1.289)" "a launcher's CC_RECIPE_KEY stands for the key, computed once"
+h_assert_eq "" "$(CC_RECIPE_KEY=0123456789abcdef; cc_init "$H/root/usr/local/mavergreen/claude-code/bin/claude"; printf %s "$CC_RECIPE_KEY")" "cc_init forgets any inherited CC_RECIPE_KEY"
+printf 'drydock two\n' >> "$DD"
+h_assert_eq "different" "$([ "$ID" = "$(cc_recipe_key)" ] && echo same || echo different)" "another drydock, another key"
+h_fake_drydock
 
 h_assert_eq "$E289" "$(cc_runnable 2.1.289)" "runnable prints the entry"
 h_assert_ok test -x "$E289"
@@ -36,10 +53,10 @@ h_assert_eq "1" "$(count)" "second call does not invoke drydock"
 h_assert_eq "1" "$(find "$CC_CACHE" -name claude | wc -l | tr -d ' ')" "one entry"
 
 OLDID="$ID"
-printf '%s\n' "$(printf 'another recipe' | shasum -a 256 | cut -d' ' -f1)" > "$CC_TREE/share/claude-code/recipe-id"
 printf 'another recipe\n' > "$CC_TREE/share/claude-code/recipe"
-ID2="$(cut -c1-16 "$CC_TREE/share/claude-code/recipe-id")"
-h_assert_eq "$CC_CACHE/2.1.289-$ID2/claude" "$(cc_runnable 2.1.289)" "different recipe id, different entry"
+cc_recipe_key >/dev/null
+ID2="$(key)"
+h_assert_eq "$CC_CACHE/2.1.289-pkg-$ID2/claude" "$(cc_runnable 2.1.289)" "different recipe id, different entry"
 h_assert_eq "2" "$(count)" "different recipe id patches again"
 h_assert_ok test -f "$E289"
 h_assert_eq "different" "$([ "$OLDID" = "$ID2" ] && echo same || echo different)" "the alternate recipe id differs"
@@ -87,13 +104,11 @@ h_assert_eq "$BEFORE" "$(count)" "offline does not invoke drydock"
 mv "$H/save/verified-2.1.290" "$CC_STATE/verified/2.1.290"
 h_assert_eq "$(cc_entry 2.1.290)" "$(cc_runnable 2.1.290 2>/dev/null)" "offline with a recorded checksum builds"
 cp "$CC_TREE/share/claude-code/recipe" "$H/save/recipe"
-cp "$CC_TREE/share/claude-code/recipe-id" "$H/save/recipe-id"
 printf 'a third recipe\n' > "$CC_TREE/share/claude-code/recipe"
-cc_sha256 "$CC_TREE/share/claude-code/recipe" > "$CC_TREE/share/claude-code/recipe-id"
 BEFORE="$(count)"
 h_assert_eq "$(cc_entry 2.1.290)" "$(cc_runnable 2.1.290 2>/dev/null)" "offline after a recipe change, the recorded checksum still builds"
 h_assert_eq "$((BEFORE+1))" "$(count)" "and that build ran drydock"
-cp "$H/save/recipe" "$H/save/recipe-id" "$CC_TREE/share/claude-code/"
+cp "$H/save/recipe" "$CC_TREE/share/claude-code/"
 h_online
 
 rm -rf "$CC_CACHE"
@@ -157,24 +172,27 @@ h_assert_contains "$(cat "$CC_STATE/last-patch-error")" "could not create a temp
 h_assert_absent "$(cc_entry 2.1.289)" "and nothing is installed"
 rm -rf "$CC_CACHE"
 
-mv "$CC_TREE/share/claude-code/recipe-id" "$H/recipe-id.save"
+mv "$CC_TREE/share/claude-code/recipe" "$H/recipe.save"
 ERR="$( (cc_runnable 2.1.289 2>&1 >/dev/null) || true)"
-h_assert_contains "$ERR" "recipe-id" "missing recipe-id dies"
-: > "$CC_TREE/share/claude-code/recipe-id"
+h_assert_contains "$ERR" "share/claude-code/recipe" "missing recipe dies, naming it"
+h_assert_absent "$CC_CACHE" "no cache entry without a recipe"
+mv "$H/recipe.save" "$CC_TREE/share/claude-code/recipe"
+mv "$DD" "$H/drydock.save"
 ERR="$( (cc_runnable 2.1.289 2>&1 >/dev/null) || true)"
-h_assert_contains "$ERR" "recipe-id" "empty recipe-id dies"
-h_assert_absent "$CC_CACHE" "no cache entry without a recipe id"
-mv "$H/recipe-id.save" "$CC_TREE/share/claude-code/recipe-id"
+h_assert_contains "$ERR" "drydock-macho-rewrite" "missing drydock dies, naming it"
+h_assert_absent "$CC_CACHE" "no cache entry without drydock"
+mv "$H/drydock.save" "$DD"
 
-KEY="$(cut -c1-16 "$CC_TREE/share/claude-code/recipe-id")"
+KEY="$(cc_recipe_key)"
 h_cdn_publish 2.1.299
 cc_fetch 2.1.299
-for v in 2.1.100 2.1.289; do mkdir -p "$CC_CACHE/$v-$KEY"; : > "$CC_CACHE/$v-$KEY/claude"; done
-mkdir -p "$CC_CACHE/2.1.295-0123456789abcdef"; : > "$CC_CACHE/2.1.295-0123456789abcdef/claude"
+for v in 2.1.100 2.1.289; do mkdir -p "$CC_CACHE/$v-pkg-$KEY"; : > "$CC_CACHE/$v-pkg-$KEY/claude"; done
+mkdir -p "$CC_CACHE/2.1.295-pkg-0123456789abcdef"; : > "$CC_CACHE/2.1.295-pkg-0123456789abcdef/claude"
+mkdir -p "$CC_CACHE/2.1.296-standalone-$KEY"; : > "$CC_CACHE/2.1.296-standalone-$KEY/claude"
 printf '2.1.299\n' > "$H/drydock-refuses"
-h_assert_eq "$CC_CACHE/2.1.289-$KEY/claude" "$(cc_runnable 2.1.299 2>/dev/null)" "fallback picks the newest entry for this recipe id by version order"
-mkdir -p "$CC_CACHE/2.1.1000-$KEY"; : > "$CC_CACHE/2.1.1000-$KEY/claude"
-h_assert_eq "$CC_CACHE/2.1.1000-$KEY/claude" "$(cc_runnable 2.1.299 2>/dev/null)" "fallback order is numeric: 2.1.1000 is newer than 2.1.289, though it sorts before it as text"
+h_assert_eq "$CC_CACHE/2.1.289-pkg-$KEY/claude" "$(cc_runnable 2.1.299 2>/dev/null)" "fallback picks the newest entry for this flavour and recipe key by version order"
+mkdir -p "$CC_CACHE/2.1.1000-pkg-$KEY"; : > "$CC_CACHE/2.1.1000-pkg-$KEY/claude"
+h_assert_eq "$CC_CACHE/2.1.1000-pkg-$KEY/claude" "$(cc_runnable 2.1.299 2>/dev/null)" "fallback order is numeric: 2.1.1000 is newer than 2.1.289, though it sorts before it as text"
 
 rm -rf "$CC_CACHE" "$H/drydock-refuses"
 cc_build 2.1.289
@@ -225,6 +243,20 @@ h_assert_contains "$ERR" "the patched Claude Code 2.1.289 does not start" "a reb
 h_assert_eq "$E" "$(cc_runnable 2.1.289 2>/dev/null)" "and runs the copy built before the update"
 h_assert_eq "0" "$(grep -c 'cannot start' "$E" || true)" "which the failed rebuild left alone"
 rm -f "$H/drydock-breaks"
+: > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
+
+# spec: tree/libexec/claude-code/patch.sh cc_requires_stamp -- the archive's version stands in for bundled plists
+mkdir -p "$CC_TREE/deps/avxemu"
+printf 'archive 9.9\n' > "$CC_TREE/share/claude-code/version"
+printf 'pkg avxemu\n' > "$H/root/usr/local/mavergreen/avxemu/mavergreen.plist"
+printf 'pkg fakert\n' > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
+h_assert_eq "archive 9.9
+pkg fakert" "$(cc_requires_stamp)" "the stamp reads the archive's version for a bundled requirement and the plist for an installed one"
+printf 'plist 1\n' > "$CC_TREE/deps/avxemu/mavergreen.plist"
+h_assert_eq "plist 1
+pkg fakert" "$(cc_requires_stamp)" "and a bundled requirement's own plist when it has one"
+rm -rf "$CC_TREE/deps" "$CC_TREE/share/claude-code/version"
+: > "$H/root/usr/local/mavergreen/avxemu/mavergreen.plist"
 : > "$H/root/usr/local/mavergreen/fakert/mavergreen.plist"
 
 rm -rf "$CC_CACHE"

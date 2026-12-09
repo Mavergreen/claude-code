@@ -201,6 +201,7 @@ chmod 600 "$H/my env/locked.sh"
 rm -f "$H/my env/count"
 out="$(
   unset MAVERGREEN_USER_CLAUDE_ENV_FILE BASH_ENV ENV
+  . "$CT/libexec/claude-code/lib.sh"
   . "$CT/libexec/claude-code/env.sh"
   CC_TREE="$CT"
   CLAUDE_ENV_FILE="$U"
@@ -213,6 +214,7 @@ h_assert_eq "$CE|$U|user" "$out" "a nested launch keeps ours and the user's, and
 h_assert_eq "1" "$(count)" "a nested launch sources the user's env file once"
 out="$(
   unset MAVERGREEN_USER_CLAUDE_ENV_FILE BASH_ENV ENV
+  . "$CT/libexec/claude-code/lib.sh"
   . "$CT/libexec/claude-code/env.sh"
   CC_TREE="$CT"
   cd "$H/my env"
@@ -406,10 +408,12 @@ cp -R "$TREE" "$TB"
 BE="$TB/share/claude-code/claude-env.sh"
 out="$(
   unset MAVERGREEN_USER_CLAUDE_ENV_FILE BASH_ENV ENV
+  . "$CT/libexec/claude-code/lib.sh"
   . "$CT/libexec/claude-code/env.sh"
   CC_TREE="$CT"
   CLAUDE_ENV_FILE="$U"
   cc_setup_env
+  . "$TB/libexec/claude-code/lib.sh"
   . "$TB/libexec/claude-code/env.sh"
   CC_TREE="$TB"
   cc_setup_env

@@ -9,6 +9,51 @@ mkdir -p "$MG/bin"
 ln -s "$TREE/bin/claude" "$MG/bin/claude"
 mkdir -p "$HOME/.local/share/claude-mavericks"
 h_fake_drydock
+DS="$HOME/.local/share/claude-code"
+ST="$DS/state"
+CA="$DS/cache"
+RQ="$TREE/share/claude-code/requires"
+for s in recaulk libcxx22 icu; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
+for s in avxemu recaulk libcxx22 icu computer-use-macosx fakert; do printf '%s https://example.invalid/%s/releases\n' "$s" "$s"; done > "$RQ"
+cp "$H_REPO/packaging/recipe.in" "$TREE/share/claude-code/recipe"
+# spec: the recipe drydock ran with before placeholders, with /usr/local/mavergreen as PREFIX
+recipe_at() {
+  printf '%s\n' \
+    'fixups        set      classic' \
+    'minos         at-most  10.9' \
+    'load-command  delete   codesig' \
+    "dylib         replace  /usr/lib/libSystem.B.dylib   $1/recaulk/lib/libRecaulkSystem.dylib" \
+    "dylib         replace  /usr/lib/libicucore.A.dylib  $1/icu/lib/libicucore.dylib" \
+    "dylib         replace  /usr/lib/libc++.1.dylib      $1/libcxx22/lib/libc++.1.dylib" \
+    "dylib         insert   $1/avxemu/lib/libavxemu.dylib" \
+    "weak-def      announce-colliding  $1/libcxx22/lib/libc++.1.dylib"
+}
+# spec: packaging/recipe.in as drydock reads it, one tab-separated field list per line
+recipe_fields() {
+  printf '%s\t%s\t%s\n' fixups set classic minos at-most 10.9 load-command delete codesig
+  printf '%s\t%s\t%s\t%s\n' \
+    dylib replace /usr/lib/libSystem.B.dylib "$1/recaulk/lib/libRecaulkSystem.dylib" \
+    dylib replace /usr/lib/libicucore.A.dylib "$1/icu/lib/libicucore.dylib" \
+    dylib replace /usr/lib/libc++.1.dylib "$1/libcxx22/lib/libc++.1.dylib"
+  printf '%s\t%s\t%s\n' dylib insert "$1/avxemu/lib/libavxemu.dylib" weak-def announce-colliding "$1/libcxx22/lib/libc++.1.dylib"
+}
+# platform: drydock splits a recipe line into fields as a shell would: blanks separate them, quotes
+#           and a backslash escape, and # starts a comment (drydock's src/script.c, ms_split)
+fields() {
+  perl -ne 'chomp; my @f; my $r = $_;
+    while (1) {
+      $r =~ s/^[ \t]+//; last if $r eq "" || $r =~ /^#/;
+      my $w = "";
+      while ($r ne "" && $r !~ /^[ \t]/) {
+        if ($r =~ s/^\x27([^\x27]*)\x27//) { $w .= $1 }
+        elsif ($r =~ s/^"((?:\\.|[^"\\])*)"//) { my $x = $1; $x =~ s/\\(["\\\$`])/$1/g; $w .= $x }
+        elsif ($r =~ s/^\\(.)//) { $w .= $1 }
+        else { $r =~ s/^(.)//; $w .= $1 }
+      }
+      push @f, $w;
+    }
+    print join("\t", @f), "\n" if @f;' "$@"
+}
 h_cdn_publish 2.1.289
 h_cdn_latest 2.1.289
 export DISABLE_AUTOUPDATER=1
@@ -20,15 +65,23 @@ args() { printf '%s\n' "$1" | grep '^arg:' || :; }
 out="$("$MG/bin/claude" mcp list 2>&1 || echo "exit:$?")"
 h_assert_eq "$(readlink "$HOME/.local/bin/claude")" "$MG/bin/claude" "launch claimed the link"
 h_assert_absent "$HOME/.local/share/claude-mavericks" "launch ran takeover"
-want="$(printf 'arg:--allowedTools=Grep\narg:--settings=%s\narg:--mcp-config=%s\narg:mcp\narg:list' "$TREE/share/claude-code/settings.json" "$TREE/share/claude-code/mcp-config.json")"
+want="$(printf 'arg:--allowedTools=Grep\narg:--settings=%s\narg:--mcp-config=%s\narg:mcp\narg:list' "$ST/rendered/settings.json" "$ST/rendered/mcp-config.json")"
 h_assert_eq "$want" "$(args "$out")" "argv exactly, order and count"
+h_assert_eq "$(recipe_fields "$MG")" "$(fields "$H/drydock-recipe")" "with no deps/, drydock gets the recipe with the pkg's paths"
+h_assert_ok cmp -s "$H/drydock-recipe" "$ST/rendered/recipe"
+h_assert_eq "$(recipe_at /usr/local/mavergreen)" "$(. "$TREE/libexec/claude-code/lib.sh"; CC_TREE="$TREE"; CC_MG=/usr/local/mavergreen; cc_render "$TREE/share/claude-code/recipe")" "installed at /usr/local/mavergreen, the pkg renders exactly the recipe it had before placeholders"
+h_assert_contains "$(cat "$ST/rendered/mcp-config.json")" "\"command\": \"$MG/computer-use-macosx/bin/computer-use-macosx\"," "the pkg's mcp-config names the installed server"
+h_assert_contains "$(cat "$ST/rendered/settings.json")" "\"command\": \"'$TREE/libexec/claude-code/prepare'\" }" "the pkg's settings run the installed prepare"
+h_assert_eq "0" "$(cat "$ST/rendered/recipe" "$ST/rendered/mcp-config.json" "$ST/rendered/settings.json" | grep -c @ || :)" "no placeholder survives rendering"
+h_assert_ok test -d "$CA"
+h_assert_eq "2.1.289-pkg-$(cat "$ST/rendered/recipe" "$TREE/libexec/drydock-macho-rewrite" | shasum -a 256 | cut -c1-16)" "$(ls "$CA")" "the pkg's cache entry is named for its version, its flavour and its key"
 out="$(run mcp list)"
 h_assert_eq "$want" "$(args "$out")" "argv exactly via the link chain"
 mkdir -p "$H/decoy/bin"
 out="$(cd "$TREE" && CDPATH="$H/decoy" bin/claude mcp list 2>&1 || echo "exit:$?")"
 h_assert_eq "$want" "$(args "$out")" "relative invocation ignores an exported CDPATH"
 out="$(run "a b" "" --)"
-h_assert_eq "$(printf 'arg:--allowedTools=Grep\narg:--settings=%s\narg:--mcp-config=%s\narg:a b\narg:\narg:--' "$TREE/share/claude-code/settings.json" "$TREE/share/claude-code/mcp-config.json")" "$(args "$out")" "user arguments pass verbatim"
+h_assert_eq "$(printf 'arg:--allowedTools=Grep\narg:--settings=%s\narg:--mcp-config=%s\narg:a b\narg:\narg:--' "$ST/rendered/settings.json" "$ST/rendered/mcp-config.json")" "$(args "$out")" "user arguments pass verbatim"
 mkv() { mkdir -p "$HOME/.local/share/claude/versions"; printf '#!/bin/sh\n' > "$HOME/.local/share/claude/versions/$1"; chmod +x "$HOME/.local/share/claude/versions/$1"; }
 mkv 2.1.270
 mkv 2.1.275
@@ -117,7 +170,6 @@ out="$(run x)"
 h_assert_contains "$out" "fakert is not installed; get it from https://example.invalid/fakert/releases" "missing runtime"
 h_assert_contains "$out" "exit:1" "missing runtime exits 1"
 mv "$MG/fakert/p" "$MG/fakert/mavergreen.plist"
-RQ="$TREE/share/claude-code/requires"
 cp "$RQ" "$H/requires.orig"
 printf "avxemu https://example.invalid/avxemu/releases\nfakert https://example.invalid/fakert/releases" > "$RQ"
 mv "$MG/fakert/mavergreen.plist" "$MG/fakert/p"
@@ -148,6 +200,7 @@ arg:--mcp-config=" "order without settings"
 (
   CC_MG="$MG"
   CC_TREE="$TREE"
+  . "$TREE/libexec/claude-code/lib.sh"
   . "$TREE/libexec/claude-code/env.sh"
   AV="$MG/avxemu/lib/libavxemu.dylib"
   unset DYLD_INSERT_LIBRARIES
@@ -172,6 +225,7 @@ arg:--mcp-config=" "order without settings"
 (
   CC_MG="$MG"
   CC_TREE="$TREE"
+  . "$TREE/libexec/claude-code/lib.sh"
   . "$TREE/libexec/claude-code/env.sh"
   unset DYLD_INSERT_LIBRARIES
   PATH=/usr/bin:/bin
@@ -189,6 +243,66 @@ arg:--mcp-config=" "order without settings"
   [ "$H_FAILS" -eq 0 ]
 ) || H_FAILS=$((H_FAILS+1))
 
+# spec: an archive bundles each requirement under deps/; installed, it is reached through
+#       ~/.local/share/claude-code/current, and every path it renders goes through current
+mk_archive() {
+  cp -R "$H_REPO/tree" "$1"
+  cp "$TREE/libexec/drydock-macho-rewrite" "$1/libexec/"
+  cp "$H_REPO/packaging/recipe.in" "$1/share/claude-code/recipe"
+  for s in avxemu recaulk libcxx22 icu computer-use-macosx; do
+    printf '%s https://example.invalid/%s/releases\n' "$s" "$s"
+    mkdir -p "$1/deps/$s"
+  done > "$1/share/claude-code/requires"
+  printf '9.9\n' > "$1/share/claude-code/version"
+  mkdir -p "$1/deps/computer-use-macosx/bin"
+  printf '#!/bin/sh\n' > "$1/deps/computer-use-macosx/bin/computer-use-macosx"
+  chmod +x "$1/deps/computer-use-macosx/bin/computer-use-macosx"
+}
+standalone() {
+  _sd="$1/claude-code"
+  _ss="$_sd/state"
+  _sc="$_sd/current"
+  mkdir -p "$_sd"
+  mk_archive "$_sd/claude-code-9.9"
+  ln -s claude-code-9.9 "$_sc"
+  rm -f "$HOME/.local/bin/claude"
+  ln -s "$_sc/bin/claude" "$HOME/.local/bin/claude"
+  rm -f "$H/drydock-recipe"
+  out="$(run x)"
+  h_assert_contains "$out" "fake-claude" "$2: the archive runs through ~/.local/bin/claude and current"
+  h_assert_absent "$_sc/deps/recaulk/mavergreen.plist" "$2: a bundled requirement has no mavergreen.plist"
+  h_assert_eq "$(recipe_fields "$_sc/deps")" "$(fields "$H/drydock-recipe" 2>/dev/null)" "$2: drydock gets the bundled requirements' paths through current"
+  h_assert_eq "$(printf 'arg:--allowedTools=Grep\narg:--settings=%s\narg:--mcp-config=%s\narg:x' "$_ss/rendered/settings.json" "$_ss/rendered/mcp-config.json")" "$(args "$out")" "$2: argv names the rendered settings and mcp-config"
+  h_assert_contains "$(cat "$_ss/rendered/mcp-config.json" 2>/dev/null)" "\"command\": \"$_sc/deps/computer-use-macosx/bin/computer-use-macosx\"," "$2: mcp-config names the bundled server through current"
+  h_assert_contains "$(cat "$_ss/rendered/settings.json" 2>/dev/null)" "\"command\": \"'$_sc/libexec/claude-code/prepare'\" }" "$2: settings run prepare through current"
+  h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$_sc/share/claude-code/claude-env.sh
+" "$2: CLAUDE_ENV_FILE, and so shell-bin, goes through current"
+  h_assert_eq "$_sc/libexec/claude-code/claude-bin" "$(pathof "$out" | cut -d: -f1)" "$2: claude-bin goes through current"
+  h_assert_contains " $(ls "$_sd/cache" 2>/dev/null | tr '\n' ' ')" " 2.1.289-standalone-" "$2: the archive's cache entry names its flavour"
+  mv "$_sc/deps/icu" "$H/icu.away"
+  out="$(run x)"
+  h_assert_contains "$out" "icu is not installed; get it from https://example.invalid/icu/releases" "$2: a requirement neither bundled nor installed is refused"
+  mv "$H/icu.away" "$_sc/deps/icu"
+  _st="$H/Down loads/claude-code-9.9"
+  mkdir -p "$H/Down loads"
+  mk_archive "$_st"
+  rm -f "$H/drydock-recipe"
+  out="$("$_st/bin/claude" x 2>&1 || echo "exit:$?")"
+  h_assert_contains "$out" "fake-claude" "$2: an archive run from elsewhere runs"
+  h_assert_eq "$(recipe_fields "$_st/deps")" "$(fields "$H/drydock-recipe" 2>/dev/null)" "$2: an archive run from elsewhere renders its own real paths"
+  h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$_st/share/claude-code/claude-env.sh
+" "$2: and its own CLAUDE_ENV_FILE"
+  rm -rf "$H/Down loads"
+  rm -f "$HOME/.local/bin/claude"
+  ln -s "$MG/bin/claude" "$HOME/.local/bin/claude"
+}
+h_assert_contains "$HOME" " " "HOME holds a space"
+standalone "$HOME/.local/share" "archive"
+XDG_DATA_HOME="$H/xdg da&ta|x"; export XDG_DATA_HOME
+standalone "$XDG_DATA_HOME" "archive under an XDG_DATA_HOME with a space, & and |"
+unset XDG_DATA_HOME
+rm -rf "$DS/claude-code-9.9" "$DS/current"
+
 nohold() { (unset DISABLE_AUTOUPDATER; "$HOME/.local/bin/claude" "$@"); }
 
 VD="$HOME/.local/share/claude/versions"
@@ -197,7 +311,7 @@ runs() { h_assert_contains "$1" "fake-claude $2" "$3"; }
 for v in 2.1.284 2.1.285 2.1.288; do h_cdn_publish $v; done
 rm -f "$VD"/*
 for v in 2.1.284 2.1.285 2.1.288 2.1.289; do install_cdn $v; done
-printf '2.1.285\n' > "$HOME/Library/Application Support/dev.mavergreen.claude-code/current"
+printf '2.1.285\n' > "$ST/current"
 out="$(DISABLE_AUTOUPDATER=1 "$HOME/.local/bin/claude" update 2>&1 || :)"
 runs "$out" 2.1.285 "update under hold: recording launch stays on current"
 out="$(DISABLE_AUTOUPDATER=1 "$HOME/.local/bin/claude" x 2>&1 || :)"
@@ -216,7 +330,7 @@ install_cdn 2.1.287
 runs "$(nohold x 2>&1 || :)" 2.1.287 "next launch runs the version Claude Code downloaded"
 runs "$(nohold x 2>&1 || :)" 2.1.289 "then newest again"
 
-rm -rf "$HOME/.local/share/claude" "$HOME/Library/Caches/dev.mavergreen.claude-code" "$HOME/Library/Application Support/dev.mavergreen.claude-code"
+rm -rf "$HOME/.local/share/claude" "$CA" "$ST"
 h_cdn_publish 2.1.280
 h_cdn_publish 2.1.285
 h_cdn_latest 2.1.280
@@ -229,12 +343,12 @@ printf '2.1.289\n' > "$H/drydock-refuses"
 out="$(nohold x 2>&1 || :)"
 h_assert_contains "$out" "fake-claude 2.1.280" "fallback runs the cached older entry"
 h_assert_ok test -e "$V/2.1.280"
-h_assert_ok test -e "$HOME/Library/Caches/dev.mavergreen.claude-code/2.1.280-$(cut -c1-16 "$TREE/share/claude-code/recipe-id")/claude"
+h_assert_ok test -e "$CA/2.1.280-pkg-$(cat "$ST/rendered/recipe" "$TREE/libexec/drydock-macho-rewrite" | shasum -a 256 | cut -c1-16)/claude"
 h_assert_ok test -e "$V/2.1.289"
 h_assert_absent "$V/2.1.285" "a fallback launch prunes the versions between the one it runs and the one drydock refused"
 
-ST="$HOME/Library/Application Support/dev.mavergreen.claude-code"
-rm -rf "$V" "$HOME/Library/Caches/dev.mavergreen.claude-code" "$ST"
+
+rm -rf "$V" "$CA" "$ST"
 mkdir -p "$V"
 for v in 2.1.288 2.1.289; do install_cdn $v; done
 out="$(nohold install 2.1.288 2>&1 || echo "exit:$?")"
@@ -249,26 +363,23 @@ h_assert_contains "$out" "exit:1" "install launch dies when nothing can be chose
 h_assert_eq "install 2.1.288" "$(cat "$ST/repick" 2>/dev/null || :)" "the intent is still recorded"
 mv "$H/latest.off" "$H/cdn/latest"
 
-rm -rf "$V" "$ST" "$HOME/Library/Caches/dev.mavergreen.claude-code" "$H/drydock-refuses"
+rm -rf "$V" "$ST" "$CA" "$H/drydock-refuses"
 h_cdn_latest 2.1.289
 runs "$(nohold x 2>&1 || :)" 2.1.289 "bootstrap records the checksum it verified"
 cp "$TREE/share/claude-code/recipe" "$H/recipe.orig"
-cp "$TREE/share/claude-code/recipe-id" "$H/recipe-id.orig"
 h_offline
 printf '# the next recipe\n' > "$TREE/share/claude-code/recipe"
-shasum -a 256 "$TREE/share/claude-code/recipe" | cut -d' ' -f1 > "$TREE/share/claude-code/recipe-id"
 runs "$(nohold x 2>&1 || :)" 2.1.289 "offline after a recipe change: builds from the recorded checksum and runs"
-rm -rf "$HOME/Library/Caches/dev.mavergreen.claude-code"
+rm -rf "$CA"
 runs "$(nohold x 2>&1 || :)" 2.1.289 "offline after the cache is purged: builds and runs"
-rm -rf "$HOME/Library/Caches/dev.mavergreen.claude-code" "$ST/verified"
+rm -rf "$CA" "$ST/verified"
 out="$(nohold x 2>&1 || echo "exit:$?")"
 h_assert_contains "$out" "cannot run Claude Code 2.1.289: could not verify Claude Code 2.1.289 while offline" "offline with no record cannot verify"
 h_assert_contains "$out" "exit:1" "and does not run"
 h_online
 cp "$H/recipe.orig" "$TREE/share/claude-code/recipe"
-cp "$H/recipe-id.orig" "$TREE/share/claude-code/recipe-id"
 
-rm -rf "$V" "$ST" "$HOME/Library/Caches/dev.mavergreen.claude-code"
+rm -rf "$V" "$ST" "$CA"
 mkdir -p "$V"
 install_cdn 2.1.289
 h_cdn_publish 2.1.290
@@ -292,7 +403,7 @@ h_assert_eq "install 2.1.289" "$(cat "$ST/repick" 2>/dev/null || :)" "and record
 runs "$(nohold install stable 2>&1 || :)" 2.1.289 "install of a channel still runs Claude Code's install"
 h_assert_eq "install stable" "$(cat "$ST/repick" 2>/dev/null || :)" "and records it"
 
-rm -rf "$V" "$ST" "$HOME/Library/Caches/dev.mavergreen.claude-code"
+rm -rf "$V" "$ST" "$CA"
 mkdir -p "$V"
 cp "$H/cdn/2.1.289/darwin-x64/claude" "$V/2.1.401"
 h_cdn_latest 2.1.289

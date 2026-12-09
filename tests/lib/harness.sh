@@ -144,6 +144,7 @@ if [ -f "$H/drydock-refuses" ] && grep -qx "$(basename "$in")" "$H/drydock-refus
 fi
 recipe="$(mktemp "${TMPDIR:-/tmp}/recipe.XXXXXX")"
 cat > "$recipe"
+cp "$recipe" "$H/drydock-recipe"
 cp "$in" "$out"
 printf '# patched-by-fake %s\n' "$(shasum -a 256 "$recipe" | cut -d' ' -f1)" >> "$out"
 if [ -f "$H/drydock-breaks" ] && grep -qx "$(basename "$in")" "$H/drydock-breaks"; then

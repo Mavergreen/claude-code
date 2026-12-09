@@ -2,7 +2,7 @@
   "permissions": { "allow": ["mcp__computer-use-macosx"] },
   "hooks": {
     "SessionEnd": [
-      { "hooks": [{ "type": "command", "command": "/usr/local/mavergreen/claude-code/libexec/claude-code/prepare" }] }
+      { "hooks": [{ "type": "command", "command": "'@TREE@/libexec/claude-code/prepare'" }] }
     ]
   }
 }

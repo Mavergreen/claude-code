@@ -2,7 +2,7 @@
   "mcpServers": {
     "computer-use-macosx": {
       "type": "stdio",
-      "command": "/usr/local/mavergreen/computer-use-macosx/bin/computer-use-macosx",
+      "command": "@computer-use-macosx@/bin/computer-use-macosx",
       "args": [],
       "env": {}
     }

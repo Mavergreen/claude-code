@@ -26,15 +26,18 @@ cc_prune() {
     rm -f "$CC_VERSIONS/$_cc_pv" "$CC_STATE/verified/$_cc_pv" 2>/dev/null || :
   done
   _cc_pk="$(cc_recipe_key 2>/dev/null)" || return 0
+  _cc_pk="$(cc_flavour)-$_cc_pk"
   for _cc_pd in "$CC_CACHE"/*; do
     [ -d "$_cc_pd" ] && [ ! -L "$_cc_pd" ] || continue
     _cc_pn="${_cc_pd##*/}"
     case "$_cc_pn" in
-      *-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+      *-pkg-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+      *-standalone-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
       *) continue ;;
     esac
-    _cc_pc="${_cc_pn##*-}"
     _cc_pe="${_cc_pn%-*}"
+    _cc_pc="${_cc_pe##*-}-${_cc_pn##*-}"
+    _cc_pe="${_cc_pe%-*}"
     cc_is_version "$_cc_pe" || continue
     case "$_cc_keep" in *" $_cc_pe "*) [ "$_cc_pc" != "$_cc_pk" ] || continue ;; esac
     cc_unheld "$_cc_pd/claude" || continue

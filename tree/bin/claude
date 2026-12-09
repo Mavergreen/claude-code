@@ -32,25 +32,30 @@ esac
 [ -f "$CC_TREE/share/claude-code/requires" ] || cc_die "missing $CC_TREE/share/claude-code/requires"
 while read -r _cc_short _cc_url _cc_min || [ -n "$_cc_short" ]; do
   [ -n "$_cc_short" ] || continue
-  [ -f "$CC_MG/$_cc_short/mavergreen.plist" ] || cc_die "$_cc_short is not installed; get it from $_cc_url"
+  # spec: a requirement the archive bundles counts as installed
+  [ -d "$CC_TREE/deps/$_cc_short" ] || [ -f "$CC_MG/$_cc_short/mavergreen.plist" ] || cc_die "$_cc_short is not installed; get it from $_cc_url"
 done < "$CC_TREE/share/claude-code/requires"
 
 cc_refuse_predating "$@"
 cc_takeover || :
 cc_claim_link || :
 V=$(cc_choose) || { cc_record_intent "$@"; exit 1; }
+CC_RECIPE_KEY="$(cc_recipe_key)" || { cc_record_intent "$@"; exit 1; }
 P=$(cc_runnable "$V") || { cc_record_intent "$@"; exit 1; }
 cc_record_intent "$@"
 if [ ! -e "$CC_STATE/repick" ]; then cc_prune "$(cc_entry_version "$P")" "$V" || :; fi
 
 cc_setup_env
+# platform: avxemu keeps its load-time cache in ~/Library/Caches and does not create it; without
+#           it every process pays seconds. The patched copies, which once made it, now live elsewhere.
+mkdir -p "$HOME/Library/Caches" 2>/dev/null || :
 
 _cc_cfg="$CC_TREE/share/claude-code"
-if [ -f "$_cc_cfg/mcp-config.json" ] && [ -x "$CC_MG/computer-use-macosx/bin/computer-use-macosx" ]; then
-  set -- "--mcp-config=$_cc_cfg/mcp-config.json" "$@"
+if [ -f "$_cc_cfg/mcp-config.json" ] && [ -x "$(cc_product_dir computer-use-macosx)/bin/computer-use-macosx" ]; then
+  _cc_r="$(cc_rendered mcp-config.json)" && set -- "--mcp-config=$_cc_r" "$@"
 fi
 if [ -f "$_cc_cfg/settings.json" ]; then
-  set -- "--settings=$_cc_cfg/settings.json" "$@"
+  _cc_r="$(cc_rendered settings.json)" && set -- "--settings=$_cc_r" "$@"
 fi
 set -- --allowedTools=Grep "$@"
 

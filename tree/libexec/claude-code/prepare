@@ -16,5 +16,5 @@ cc_init "$_cc_x/../../bin/claude"
 cc_held && exit 0
 V="$(cc_usual)"
 [ -n "$V" ] || exit 0
-cc_recipe_key >/dev/null || exit 1
+CC_RECIPE_KEY="$(cc_recipe_key)" || exit 1
 cc_build "$V"

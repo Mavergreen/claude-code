@@ -8,7 +8,9 @@ cc_setup_env() {
   # platform: claude update warns ~/.local/bin is not in PATH unless an entry is spelled as HOME spells
   #           it; through a symlinked HOME (/tmp vs /private/tmp) the physical spelling does not count
   _cc_lb="$HOME/.local/bin"
-  _cc_cb="$CC_TREE/libexec/claude-code/claude-bin"
+  # spec: tests/launcher-test.sh -- the installed archive's own paths go through current, so a session outlives an update
+  _cc_tr="$(cc_tree_ref)"
+  _cc_cb="$_cc_tr/libexec/claude-code/claude-bin"
   _cc_have=0
   _cc_rest=""
   _cc_oifs="$IFS"
@@ -23,7 +25,7 @@ cc_setup_env() {
   [ "$_cc_have" -eq 1 ] || _cc_rest="${_cc_rest:+$_cc_rest:}$_cc_lb"
   PATH="$_cc_cb:$_cc_rest"
   export PATH
-  _cc_ours="$CC_TREE/share/claude-code/claude-env.sh"
+  _cc_ours="$_cc_tr/share/claude-code/claude-env.sh"
   if [ -f "$_cc_ours" ] && [ -r "$_cc_ours" ]; then
     _cc_uf="${CLAUDE_ENV_FILE-}"
     case "$_cc_uf" in

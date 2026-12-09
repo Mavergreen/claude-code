@@ -86,7 +86,7 @@ cdn_latest() {
 }
 
 cache_listing() {
-  find "$1/Library/Caches/dev.mavergreen.claude-code" -exec stat -f '%N %m' {} + 2>/dev/null
+  find "$1/.local/share/claude-code/cache" -exec stat -f '%N %m' {} + 2>/dev/null
 }
 
 check1() {
@@ -149,7 +149,7 @@ check4() {
   ccrun "$_h" 600 sh -c '. "$1/lib.sh"; . "$1/fetch.sh"; cc_init "$2"; cc_fetch "$3"' \
     sh "$LIBX" "$CLAUDE" "$OLDER" >/dev/null 2>&1
   [ -x "$_h/.local/share/claude/versions/$OLDER" ] || { fail $_n "$_name" "could not install $OLDER into the throwaway HOME"; return; }
-  printf '%s\n' "$OLDER" > "$_h/Library/Application Support/dev.mavergreen.claude-code/current"
+  printf '%s\n' "$OLDER" > "$_h/.local/share/claude-code/state/current"
   _out="$(ccrun "$_h" 600 env DISABLE_AUTOUPDATER=1 "$CLAUDE" --version 2>&1)"
   has_version "$_out" "$OLDER" && pass $_n "$_name" || fail $_n "$_name" "--version printed '$_out', wanted $OLDER (current)"
 }
@@ -245,7 +245,7 @@ check8() {
   new_home || { fail $_n "$_name" "no throwaway HOME"; return; }
   _h="$NEWHOME"
   ccrun "$_h" 600 "$CLAUDE" --version >/dev/null 2>&1 || { fail $_n "$_name" "claude --version failed, so nothing is patched"; return; }
-  _bin="$(ls -t "$_h"/Library/Caches/dev.mavergreen.claude-code/*/claude 2>/dev/null | head -n 1)"
+  _bin="$(ls -t "$_h"/.local/share/claude-code/cache/*/claude 2>/dev/null | head -n 1)"
   [ -n "$_bin" ] || { fail $_n "$_name" "no patched binary in the cache"; return; }
   _d="$_h/grepme"
   mkdir -p "$_d" || { fail $_n "$_name" "could not make the tree"; return; }

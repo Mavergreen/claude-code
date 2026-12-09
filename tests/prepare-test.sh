@@ -95,13 +95,20 @@ for p in /usr/bin/python2.7 /usr/bin/python python3; do
   if command -v "$p" >/dev/null 2>&1; then PY="$p"; break; fi
 done
 if [ -n "$PY" ]; then
-  hooks="$("$PY" -c 'import json,sys
+  hooks() { "$PY" -c 'import json,sys
 d=json.load(open(sys.argv[1]))
 for g in d["hooks"]["SessionEnd"]:
     for h in g["hooks"]:
         print("%s %s" % (h["type"], h["command"]))
-print(d["permissions"]["allow"][0])' "$S")"
-  h_assert_eq "command /usr/local/mavergreen/claude-code/libexec/claude-code/prepare
-mcp__computer-use-macosx" "$hooks" "settings.json runs prepare, by its installed path, when a session ends, and still allows computer use"
+print(d["permissions"]["allow"][0])' "$1"; }
+  hooks "$S" > "$H/hooks"
+  h_assert_eq "command '@TREE@/libexec/claude-code/prepare'
+mcp__computer-use-macosx" "$(cat "$H/hooks")" "settings.json runs prepare, from the launcher's own tree, when a session ends, and still allows computer use"
+  cc_render "$S" > "$H/settings.rendered"
+  hooks "$H/settings.rendered" > "$H/hooks"
+  h_assert_eq "command '$TREE/libexec/claude-code/prepare'
+mcp__computer-use-macosx" "$(cat "$H/hooks")" "rendered, it names the installed prepare, quoted for the shell that runs a hook"
+  out="$(cd / && sh -c "$(sed -n 1p "$H/hooks" | cut -d' ' -f2-) --now" 2>&1 && echo ran)"
+  h_assert_contains "$out" "ran" "and a shell runs that command, though the tree's path holds a space"
 fi
 h_done

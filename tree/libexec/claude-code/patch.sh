@@ -1,21 +1,28 @@
 #!/bin/sh
 # platform: macOS-only -- the launcher patches Claude Code for Mac OS X 10.9 with drydock-macho-rewrite
 
+# spec: tests/patch-test.sh -- a patched copy's key covers the recipe as rendered for this tree and the
+#       drydock that applies it. A pkg and an archive launcher share state/, so the key and drydock each
+#       take a fresh rendering rather than state/rendered/recipe, which the other may be rewriting.
+# platform: hashing drydock takes about 50 ms on a 10.9 Mac, so a launcher sets CC_RECIPE_KEY once,
+#           unexported, and every later call in that process returns it
 cc_recipe_key() {
-  _cc_k=""
-  IFS= read -r _cc_k < "$CC_TREE/share/claude-code/recipe-id" || :
-  [ -n "$_cc_k" ] || cc_die "missing or empty $CC_TREE/share/claude-code/recipe-id"
-  printf '%s\n' "$_cc_k" | cut -c1-16
+  if [ -n "${CC_RECIPE_KEY-}" ]; then printf '%s\n' "$CC_RECIPE_KEY"; return 0; fi
+  _cc_kd="$CC_TREE/libexec/drydock-macho-rewrite"
+  cc_rendered recipe >/dev/null || cc_die "could not render $CC_TREE/share/claude-code/recipe into $CC_STATE/rendered"
+  [ -f "$_cc_kd" ] || cc_die "missing $_cc_kd"
+  { cc_render "$CC_TREE/share/claude-code/recipe" && cat "$_cc_kd"; } | shasum -a 256 | cut -c1-16
 }
 
 cc_entry() {
   _cc_ek="$(cc_recipe_key)" || return 1
-  printf '%s/%s-%s/claude\n' "$CC_CACHE" "$1" "$_cc_ek"
+  printf '%s/%s-%s-%s/claude\n' "$CC_CACHE" "$1" "$(cc_flavour)" "$_cc_ek"
 }
 
 cc_entry_version() {
   _cc_ev="${1%/claude}"
   _cc_ev="${_cc_ev##*/}"
+  _cc_ev="${_cc_ev%-*}"
   printf '%s\n' "${_cc_ev%-*}"
 }
 
@@ -23,10 +30,15 @@ cc_entry_version() {
 #           reads libcxx22's bytes, and the start check runs against all of them. So an entry
 #           records their installed mavergreen.plists, in requires order, and a changed product
 #           rebuilds it once at the next launch and retries a version that did not start.
+# spec: tests/patch-test.sh -- a bundled requirement without a plist is fixed per release, so the
+#       archive's version stands in
 cc_requires_stamp() (
   set --
   while read -r _cc_qs _cc_qrest || [ -n "$_cc_qs" ]; do
-    [ -n "$_cc_qs" ] && set -- "$@" "$CC_MG/$_cc_qs/mavergreen.plist"
+    [ -n "$_cc_qs" ] || continue
+    _cc_qp="$(cc_product_dir "$_cc_qs")/mavergreen.plist"
+    if [ -f "$_cc_qp" ] || [ ! -d "$CC_TREE/deps/$_cc_qs" ]; then set -- "$@" "$_cc_qp"
+    else set -- "$@" "$CC_TREE/share/claude-code/version"; fi
   done < "$CC_TREE/share/claude-code/requires"
   [ $# -eq 0 ] || cat "$@" 2>/dev/null
   :
@@ -65,13 +77,18 @@ cc_build() {
   mkdir -p "$_cc_bd" || { echo "could not create $_cc_bd" > "$CC_STATE/last-patch-error"; return 3; }
   find "$_cc_bd" -name 'claude.*' -type f -mmin +60 -exec rm -f {} + 2>/dev/null
   _cc_bt="$(mktemp "$_cc_bd/claude.$$.XXXXXX")" || { echo "could not create a temporary file in $_cc_bd" > "$CC_STATE/last-patch-error"; return 3; }
-  if ! "$CC_TREE/libexec/drydock-macho-rewrite" "$CC_VERSIONS/$_cc_bv" "$_cc_bt" \
-      < "$CC_TREE/share/claude-code/recipe" > "$_cc_bt.log" 2>&1; then
-    mv -f "$_cc_bt.log" "$CC_STATE/last-patch-error"
-    rm -f "$_cc_bt" "$_cc_bt.log"
+  if ! cc_render "$CC_TREE/share/claude-code/recipe" > "$_cc_bt.recipe"; then
+    echo "could not render $CC_TREE/share/claude-code/recipe" > "$CC_STATE/last-patch-error"
+    rm -f "$_cc_bt" "$_cc_bt.recipe"
     return 3
   fi
-  rm -f "$_cc_bt.log"
+  if ! "$CC_TREE/libexec/drydock-macho-rewrite" "$CC_VERSIONS/$_cc_bv" "$_cc_bt" \
+      < "$_cc_bt.recipe" > "$_cc_bt.log" 2>&1; then
+    mv -f "$_cc_bt.log" "$CC_STATE/last-patch-error"
+    rm -f "$_cc_bt" "$_cc_bt.log" "$_cc_bt.recipe"
+    return 3
+  fi
+  rm -f "$_cc_bt.log" "$_cc_bt.recipe"
   if ! chmod +x "$_cc_bt"; then
     echo "could not install the patched copy as $_cc_be" > "$CC_STATE/last-patch-error"
     rm -f "$_cc_bt"
@@ -105,7 +122,7 @@ cc_build() {
 }
 
 cc_cached_newest() {
-  _cc_ck="$(cc_recipe_key)"
+  _cc_ck="$(cc_flavour)-$(cc_recipe_key)"
   _cc_cb=""
   for _cc_ce in "$CC_CACHE"/*-"$_cc_ck"/claude; do
     [ -f "$_cc_ce" ] || continue
