@@ -1,0 +1,5 @@
+avxemu deps/avxemu
+recaulk deps/recaulk
+libcxx22 deps/libcxx22
+icu deps/icu
+computer-use-macosx deps/computer-use-macosx

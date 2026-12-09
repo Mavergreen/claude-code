@@ -54,6 +54,17 @@ h_assert_eq "libcxx22 https://github.com/Mavergreen/clang-22/releases/latest 22.
 h_assert_eq "icu https://github.com/Mavergreen/icu/releases/latest" "$(sed -n 4p "$H/out1/requires")" "icu line"
 h_assert_eq "computer-use-macosx https://github.com/Mavergreen/computer-use-macosx/releases/latest 20261202.1" "$(sed -n 5p "$H/out1/requires")" "computer-use-macosx line"
 h_assert_eq "$(cut -d' ' -f1 "$H/out1/requires" | tr '\n' ' ')claude-code " "$(sed -n 's/^  for pair in \(.*\); do$/\1/p' "$PK/install.sh" | tr ' ' '\n' | cut -d: -f1 | tr '\n' ' ')" "install.sh installs every required product, in requires order, then claude-code"
+# spec: the standalone archive bundles each requirement packaging/claude-code.standalone-bundled names, so each must be one of `requires` and have a pin to fetch
+h_assert_eq "5" "$(wc -l < "$PK/claude-code.standalone-bundled" | tr -d ' ')" "the bundled list names five requirements"
+while read -r short dest; do
+  h_assert_eq "deps/$short" "$dest" "$short is bundled under deps/$short"
+  h_assert_eq "1" "$(cut -d' ' -f1 "$H/out1/requires" | grep -cx "$short")" "$short is one of requires"
+  h_assert_ok test -s "$H_REPO/components/$short/version"
+  h_assert_eq "1" "$(wc -l < "$H_REPO/components/$short/version" | tr -d ' ')" "$short's pin is one line"
+  case "$(cat "$H_REPO/components/$short/version")" in
+    */*|v*|*' '*) h_assert_eq "bare release tag" "$(cat "$H_REPO/components/$short/version")" "$short's pin is a bare release tag" ;;
+  esac
+done < "$PK/claude-code.standalone-bundled"
 rc=0; out="$(render "$H/dd1" 2>&1)" || rc=$?
 h_assert_eq "2" "$rc" "wrong argument count exits 2"
 h_assert_contains "$out" "usage:" "wrong argument count prints usage"
