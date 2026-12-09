@@ -298,6 +298,25 @@ standalone() {
 " "$2: CLAUDE_ENV_FILE, and so shell-bin, goes through current"
   h_assert_eq "$_sc/libexec/claude-code/claude-bin" "$(pathof "$out" | cut -d: -f1)" "$2: claude-bin goes through current"
   h_assert_contains " $(ls "$_sd/cache" 2>/dev/null | tr '\n' ' ')" " 2.1.289-standalone-" "$2: the archive's cache entry names its flavour"
+  # spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- an installed archive claims ~/.local/bin/claude through current; a pkg's link, or none, gives way to it
+  rm -f "$HOME/.local/bin/claude"
+  "$_sc/bin/claude" x >/dev/null 2>&1 || :
+  h_assert_eq "$_sc/bin/claude" "$(readlink "$HOME/.local/bin/claude")" "$2: the installed archive claims the link through current"
+  rm -f "$HOME/.local/bin/claude"
+  ln -s /usr/local/mavergreen/bin/claude "$HOME/.local/bin/claude"
+  "$_sc/bin/claude" x >/dev/null 2>&1 || :
+  h_assert_eq "$_sc/bin/claude" "$(readlink "$HOME/.local/bin/claude")" "$2: the installed archive takes the link from the pkg, the last to run winning"
+  # spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- the takeover's way back names the standalone uninstall when the archive runs
+  mkdir -p "$_sd/var/claude-code" "$HOME/.local/share/claude-mavericks"
+  printf 'Removed /usr/local/lib/mf-shim.dylib\n' > "$_sd/var/claude-code/removed-mavericks-forever"
+  out="$("$_sc/bin/claude" x 2>&1 || :)"
+  case "$_sd" in
+    "$HOME/.local/share/claude-code") _sw="~/.local/share/claude-code" ;;
+    *) _sw="'$_sd'" ;;
+  esac
+  h_assert_contains "$out" "uninstall the standalone Claude Code first (rm -rf $_sw)" "$2: the archive's takeover names the standalone uninstall"
+  case "$out" in *"sudo mavergreen uninstall"*) h_assert_eq "no pkg uninstall" "$out" "$2: the archive's takeover does not name the pkg's uninstall" ;; esac
+  rm -rf "$_sd/var"
   mv "$_sc/deps/icu" "$H/icu.away"
   out="$(run x)"
   h_assert_contains "$out" "icu is not installed; get it from https://example.invalid/icu/releases" "$2: a requirement neither bundled nor installed is refused"
@@ -312,6 +331,18 @@ standalone() {
   h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$_st/share/claude-code/claude-env.sh
 " "$2: and its own CLAUDE_ENV_FILE"
   h_assert_ok cmp -s "$H/drydock-recipe" "$(rdir "$_ss" standalone "$_st")/recipe"
+  rm -f "$HOME/.local/bin/claude"
+  "$_st/bin/claude" x >/dev/null 2>&1 || :
+  h_assert_absent "$HOME/.local/bin/claude" "$2: an archive run from elsewhere leaves the link alone"
+  ln -s /usr/local/mavergreen/bin/claude "$HOME/.local/bin/claude"
+  "$_st/bin/claude" x >/dev/null 2>&1 || :
+  h_assert_eq "/usr/local/mavergreen/bin/claude" "$(readlink "$HOME/.local/bin/claude")" "$2: an archive run from elsewhere leaves the pkg's link alone"
+  rm -f "$HOME/.local/bin/claude"
+  ln -s /elsewhere/claude "$HOME/.local/bin/claude"
+  "$_st/bin/claude" x >/dev/null 2>&1 || :
+  h_assert_eq "/elsewhere/claude" "$(readlink "$HOME/.local/bin/claude")" "$2: an archive run from elsewhere leaves a foreign link alone"
+  rm -f "$HOME/.local/bin/claude"
+  ln -s "$_sc/bin/claude" "$HOME/.local/bin/claude"
   h_assert_eq "$(recipe_fields "$_sc/deps")" "$(fields "$_sr/recipe" 2>/dev/null)" "$2: a trial archive leaves the installed archive's rendered files alone"
   h_assert_eq "$_sc" "$(cat "$_sr/tree")" "$2: a rendered dir records the tree it was rendered for"
   out="$(run x)"

@@ -61,7 +61,16 @@ cc_takeover() {
         cc_note "  $_cc_p"
       done < "$_cc_sys"
     fi
-    cc_note "To go back to Mavericks Forever, uninstall Claude Code for Mavericks first (sudo mavergreen uninstall claude-code), then rerun https://mavericksforever.com/claude/install.sh"
+    if [ "$(cc_flavour)" = standalone ]; then
+      _cc_sw="$(cc_data_home)/claude-code"
+      case "$_cc_sw" in
+        "$HOME/.local/share/claude-code") _cc_sw="~/.local/share/claude-code" ;;
+        *) _cc_sw="'$(printf '%s' "$_cc_sw" | sed "s/'/'\\\\''/g")'" ;;
+      esac
+      cc_note "To go back to Mavericks Forever, uninstall the standalone Claude Code first (rm -rf $_cc_sw), then rerun https://mavericksforever.com/claude/install.sh"
+    else
+      cc_note "To go back to Mavericks Forever, uninstall Claude Code for Mavericks first (sudo mavergreen uninstall claude-code), then rerun https://mavericksforever.com/claude/install.sh"
+    fi
   fi
   if [ -z "$_cc_stuck" ]; then
     { mkdir -p "$CC_STATE" && printf '%s\n' "$_cc_dg" > "$CC_STATE/took-over"; } || true
@@ -73,15 +82,26 @@ cc_takeover() {
 }
 
 cc_claim_link() {
-  _cc_want="$CC_MG/bin/claude"
+  # spec: tests/launcher-test.sh -- the pkg's link is /usr/local/mavergreen/bin/claude; an installed archive's goes through current,
+  #       so it survives updates; an archive run from anywhere else (a trial) leaves the link alone
+  if [ "$(cc_flavour)" = standalone ]; then
+    _cc_want="$(cc_tree_ref)"
+    [ "$_cc_want" = "$CC_TREE" ] && return 0
+    _cc_want="$_cc_want/bin/claude"
+  else
+    _cc_want="$CC_MG/bin/claude"
+  fi
   if [ -L "$CC_LINK" ]; then
     _cc_a="$(cc_resolve "$CC_LINK" 2>/dev/null)" || _cc_a=""
     _cc_b="$(cc_resolve "$_cc_want")" || _cc_b=""
     if [ -n "$_cc_a" ] && [ "$_cc_a" = "$_cc_b" ]; then
       return 0
     fi
+    _cc_cur="$(cc_data_home)/claude-code/current/bin/claude"
     case "$(readlink "$CC_LINK")" in
-      */claude/versions/*) ;;
+      # spec: tests/launcher-test.sh -- the pkg's link and an installed archive's are each ours to replace, the last to run winning; any other link is foreign
+      */claude/versions/*|/usr/local/mavergreen/bin/claude) ;;
+      "$_cc_cur") ;;
       *) cc_foreign_link; return 0 ;;
     esac
   elif [ -e "$CC_LINK" ]; then
