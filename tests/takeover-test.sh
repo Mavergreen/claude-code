@@ -227,4 +227,13 @@ out="$(cc_takeover 2>&1)"
 h_assert_contains "$out" "~/.cache/claude-mavericks" "once unstuck, the takeover removes and lists the path"
 h_assert_ok test -f "$CC_STATE/took-over"
 h_assert_eq "" "$(cc_takeover 2>&1)" "and is silent after"
+
+# spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- the pkg and the archive share state/took-over; an archive run (no removal record) never overwrites the pkg's digest
+_cc_dgp="$(cat "$CC_STATE/took-over")"
+h_assert_eq "$(cc_sha256 "$CC_MG/var/claude-code/removed-mavericks-forever")" "$_cc_dgp" "the pkg run recorded its digest"
+mv "$CC_MG/var/claude-code/removed-mavericks-forever" "$H/record-aside"
+cc_takeover >/dev/null 2>&1
+h_assert_eq "$_cc_dgp" "$(cat "$CC_STATE/took-over")" "an archive run keeps the pkg's digest"
+mv "$H/record-aside" "$CC_MG/var/claude-code/removed-mavericks-forever"
+h_assert_eq "" "$(cc_takeover 2>&1)" "the next pkg run prints nothing new"
 h_done

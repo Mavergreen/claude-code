@@ -73,7 +73,12 @@ cc_takeover() {
     fi
   fi
   if [ -z "$_cc_stuck" ]; then
-    { mkdir -p "$CC_STATE" && printf '%s\n' "$_cc_dg" > "$CC_STATE/took-over"; } || true
+    # spec: tests/takeover-test.sh -- the pkg and the archive share this record; the archive has no removal record and must not erase the pkg's digest
+    _cc_was=""
+    if [ "$_cc_dg" = none ] && [ -f "$CC_STATE/took-over" ]; then IFS= read -r _cc_was < "$CC_STATE/took-over" || :; fi
+    if [ -z "$_cc_was" ] || [ "$_cc_was" = none ]; then
+      { mkdir -p "$CC_STATE" && printf '%s\n' "$_cc_dg" > "$CC_STATE/took-over"; } || true
+    fi
     rm -f "$CC_STATE/stuck-takeover"
   else
     { mkdir -p "$CC_STATE" && printf '%s\n' "$_cc_st" > "$CC_STATE/stuck-takeover"; } 2>/dev/null || :

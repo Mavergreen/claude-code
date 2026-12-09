@@ -111,4 +111,13 @@ mcp__computer-use-macosx" "$(cat "$H/hooks")" "rendered, it names the installed 
   out="$(cd / && sh -c "$(sed -n 1p "$H/hooks" | cut -d' ' -f2-) --now" 2>&1 && echo ran)"
   h_assert_contains "$out" "ran" "and a shell runs that command, though the tree's path holds a space"
 fi
+
+# spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- an old pkg session's hook runs prepare before any launcher has migrated; prepare migrates first
+OLDS="$HOME/Library/Application Support/dev.mavergreen.claude-code"
+rm -rf "$CC_STATE" "$HOME/Library"
+mkdir -p "$OLDS/verified"
+printf 'sum\n' > "$OLDS/verified/2.1.290"
+"$P" --now >/dev/null 2>&1 || :
+h_assert_fails test -e "$OLDS"
+h_assert_eq "sum" "$(cat "$CC_STATE/verified/2.1.290")" "prepare moves the old state before it writes any"
 h_done

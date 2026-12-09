@@ -36,6 +36,8 @@ If you're upgrading from the Mavericks Forever installer:
 
 ## Go back to Mavericks Forever
 
+With only the standalone archive installed, `rm -rf ~/.local/share/claude-code` uninstalls it, in place of `sudo mavergreen uninstall claude-code`. It also removes the state a pkg install on the same Mac would use, so with both installed, remove only the `claude-code-*` directories and `current` inside it.
+
 This shouldn't be needed, but just in case:
 
 ```sh

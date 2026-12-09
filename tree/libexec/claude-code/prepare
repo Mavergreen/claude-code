@@ -9,10 +9,12 @@ _cc_x="$(CDPATH= cd -P "$(dirname "$0")" && pwd -P)" || exit 1
 if [ "${1-}" != --now ]; then
   exec "$_cc_x/shell-bin/setsid" -f /usr/bin/nice -n 10 "$_cc_x/prepare" --now </dev/null >/dev/null 2>&1
 fi
-for _cc_m in lib fetch select patch; do
+for _cc_m in lib fetch select patch prune migrate; do
   . "$_cc_x/$_cc_m.sh" || exit 1
 done
 cc_init "$_cc_x/../../bin/claude"
+# spec: tests/prepare-test.sh -- an old pkg session may run this before any launcher has migrated; prune.sh first, for cc_unheld
+cc_migrate || :
 cc_held && exit 0
 V="$(cc_usual)"
 [ -n "$V" ] || exit 0
