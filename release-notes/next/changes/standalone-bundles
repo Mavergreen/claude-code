@@ -1,0 +1,1 @@
+Each release now also offers a standalone archive that bundles AVXEmu, Recaulk, libcxx22, ICU and computer-use-macosx, so it runs without installing anything else from Mavergreen.

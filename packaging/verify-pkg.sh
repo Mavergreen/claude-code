@@ -3,7 +3,8 @@
 #   usage: verify-pkg.sh PKG STAGED-DRYDOCK
 #          Fails, naming the first problem, unless PKG's payload holds the launcher, its share files,
 #          the shell guards, the pre-uninstall hook, the updater app and a drydock byte-equal to
-#          STAGED-DRYDOCK, and its recipe-id is sha256 of the recipe followed by that drydock.
+#          STAGED-DRYDOCK, none of the requirements the standalone archive bundles under deps/, and
+#          its recipe-id is sha256 of the recipe followed by that drydock.
 set -eu
 [ $# -eq 2 ] || { echo "usage: verify-pkg.sh PKG STAGED-DRYDOCK" >&2; exit 2; }
 pkg="$1"; dd="$2"
@@ -27,6 +28,8 @@ needx "$t/libexec/claude-code/claude-bin/security"
 need "$t/libexec/drydock-macho-rewrite"
 need "$t/libexec/mavergreen/pre-uninstall"
 need "$root/Library/Application Support/Mavergreen/claude-code-updater.app"
+# spec: build-pkg.sh -- the pkg requires the products the archive bundles under deps/, and carries none of them
+[ ! -e "$t/deps" ] || { echo "verify-pkg: payload carries ${t#"$root"/}/deps, which only the standalone archive bundles" >&2; exit 1; }
 cmp -s "$t/libexec/drydock-macho-rewrite" "$dd" \
   || { echo "verify-pkg: libexec/drydock-macho-rewrite differs from $dd" >&2; exit 1; }
 want="$(cat "$t/share/claude-code/recipe" "$dd" | shasum -a 256 | cut -d' ' -f1)"

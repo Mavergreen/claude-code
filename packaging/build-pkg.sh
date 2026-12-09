@@ -1,38 +1,61 @@
 #!/bin/sh
-# platform: host-agnostic
-#   usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg
-#          Stages tree/, the pinned drydock, the rendered recipe, the docs and the updater under
-#          /usr/local/mavergreen/claude-code, and wraps them in a 10.9.5-floored product archive.
+# platform: host-agnostic -- shipyard's stage_pkg_from_archive.sh, stage_product.sh, build_component_pkg.sh and set_install_floor.sh run on any host
+#   usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg STANDALONE-ARCHIVE
+#          The pkg is derived from the standalone archive build-standalone.sh made for VERSION:
+#          shipyard's stage_pkg_from_archive.sh checks it, drops the requirements it bundles under
+#          deps/ (the pkg requires their products instead, each --requires read from the archive's
+#          share/claude-code/requires) and adds tree/libexec/mavergreen as committed at HEAD. The
+#          result is what the pkg installed before the archive: tree/, the pinned drydock, the
+#          rendered recipe and the docs under /usr/local/mavergreen/claude-code. With BUILD-DIR's
+#          updater it is wrapped in a 10.9.5-floored product archive at OUT.pkg.
 set -eu
-B=${1:?usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg}
-V=${2:?usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg}
-OUT=${3:?usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg}
+U="usage: build-pkg.sh BUILD-DIR VERSION OUT.pkg STANDALONE-ARCHIVE"
+[ $# -eq 4 ] || { echo "$U" >&2; exit 2; }
+B=$1
+V=$2
+OUT=$3
+SA=$4
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+# spec: shipyard scripts/source-date-epoch.sh -- the pkg's mtime is this repo's commit time
+export MAVERICKS_ROOT="${MAVERICKS_ROOT:-$REPO}"
+die() { echo "build-pkg: $*" >&2; exit 1; }
 . "$REPO/build/msc.sh"
 SHIPYARD=$SHIPYARD_SCRIPTS
-[ -d "$B/claude-code-updater.app" ] || { echo "build-pkg: no updater; configure with -DCLAUDE_CODE_BUILD_UPDATER=ON" >&2; exit 1; }
+[ -d "$B/claude-code-updater.app" ] || die "no updater; configure with -DCLAUDE_CODE_BUILD_UPDATER=ON"
+[ "${SA##*/}" = "claude-code-$V-macos-x86_64.tar.gz" ] || die "$SA is not claude-code-$V-macos-x86_64.tar.gz"
+[ -f "$SA" ] || die "no standalone archive at $SA"
 work=$(mktemp -d "${TMPDIR:-/tmp}/claude-code-pkg.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 ROOT=$work/root
 T=$ROOT/usr/local/mavergreen/claude-code
-install -d "$T" "$T/libexec" "$T/share/claude-code" "$T/share/doc/claude-code"
+mkdir -p "$ROOT"
 if command -v git >/dev/null 2>&1 && git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
-  if [ -n "$(git -C "$REPO" status --porcelain -- tree)" ]; then
-    echo "build-pkg: tree/ has uncommitted changes, which this package leaves out (it stages tree/ as committed at HEAD)" >&2
-  fi
-  git -C "$REPO" archive HEAD tree | tar -x -C "$work"
-  cp -Rp "$work/tree/." "$T/"
-  rm -rf "$work/tree"
+  git -C "$REPO" archive -o "$work/hooks.tar" HEAD tree/libexec/mavergreen
+  tar -xf "$work/hooks.tar" -C "$work"
+  rm -f "$work/hooks.tar"
 else
-  echo "build-pkg: no git here; staging tree/ as it is on disk, tracked or not" >&2
-  cp -Rp "$REPO/tree/." "$T/"
+  mkdir -p "$work/tree/libexec"
+  cp -Rp "$REPO/tree/libexec/mavergreen" "$work/tree/libexec/"
 fi
-sh "$REPO/packaging/fetch-drydock.sh" "$(cat "$REPO/components/drydock/version")" "$T/libexec"
-sh "$REPO/packaging/render-recipe.sh" "$T/libexec/drydock-macho-rewrite" "$T/share/claude-code"
-cp "$REPO/LICENSE" "$REPO/README.md" "$T/share/doc/claude-code/"
-find "$ROOT" -name '._*' -delete
+# spec: render-recipe.sh -- the requires the archive was rendered with are the pkg's --requires, in their order
+tar -xzf "$SA" -C "$work" "claude-code-$V/share/claude-code/requires" || die "$SA holds no share/claude-code/requires"
 set --
-while read -r short _url min; do set -- "$@" --requires "$short${min:+>=$min}"; done < "$T/share/claude-code/requires"
+while read -r short _url min || [ -n "$short" ]; do
+  [ -n "$short" ] || continue
+  set -- "$@" --requires "$short${min:+>=$min}"
+done < "$work/claude-code-$V/share/claude-code/requires"
+[ $# -gt 0 ] || die "the archive's share/claude-code/requires names no product"
+REQS="$*"
+sh "$SHIPYARD/stage_pkg_from_archive.sh" --repo "$REPO" "$@" \
+  --pkg-only "$work/tree/libexec/mavergreen=libexec/mavergreen" \
+  "$SA" "$REPO/packaging/claude-code.standalone-bundled" "$ROOT" >&2
+[ "$(tr -d '[:space:]' < "$T/share/claude-code/version")" = "$V" ] || die "the archive's share/claude-code/version is not $V"
+# spec: patch.sh cc_requires_stamp -- only bundled requirements read the version file; the pkg's are
+#       installed products with manifests, so it installs no version file, as before the archive
+rm -f "$T/share/claude-code/version"
+find "$ROOT" -name '._*' -delete
+# shellcheck disable=SC2086
+set -- $REQS
 sh "$SHIPYARD/stage_product.sh" --stage "$ROOT" --product claude-code --name "Mavericks Claude Code" \
   --slim-host libexec/drydock-macho-rewrite --version "$V" "$@" \
   --preinstall-hook "$REPO/packaging/preinstall-hook.sh" --postinstall-hook "$REPO/packaging/postinstall-hook.sh" \

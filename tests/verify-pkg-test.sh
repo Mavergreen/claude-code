@@ -62,6 +62,11 @@ mk noxenv; chmod -x "$H/noxenv/usr/local/mavergreen/claude-code/libexec/claude-c
 rc=0; out="$(sh "$VP" "$H/noxenv.pkg" "$H/dd" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a payload whose shell-bin/env is not executable fails"
 h_assert_contains "$out" "shell-bin/env is not executable" "the failure says so"
+# spec: the archive bundles its requirements under deps/; the pkg requires their products instead
+mk withdeps; mkdir -p "$H/withdeps/usr/local/mavergreen/claude-code/deps/icu/lib"; : > "$H/withdeps/usr/local/mavergreen/claude-code/deps/icu/lib/libicucore.dylib"; build withdeps
+rc=0; out="$(sh "$VP" "$H/withdeps.pkg" "$H/dd" 2>&1)" || rc=$?
+h_assert_eq "1" "$rc" "a payload carrying a bundled requirement fails"
+h_assert_contains "$out" "usr/local/mavergreen/claude-code/deps" "the failure names deps/"
 printf 'other\n' > "$H/dd2"
 rc=0; out="$(sh "$VP" "$H/good.pkg" "$H/dd2" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a different drydock fails"

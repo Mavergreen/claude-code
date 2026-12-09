@@ -176,13 +176,16 @@ mkdir -p "$H/rel/v$DV"
 fixture_product "$H/rel/v$DV/drydock-$DV.pkg" --package "$H/pbase.pkg" --package "$H/pdd.pkg" >/dev/null 2>&1
 (cd "$H/rel/v$DV" && shasum -a 256 "drydock-$DV.pkg" > SHA256SUMS)
 R="$H/repo"
-mkdir -p "$R/build" "$R/components/drydock"
+mkdir -p "$R/build" "$R/components"
 cp -R "$PK" "$H_REPO/tree" "$R/"
 cp "$H_REPO/build/msc.sh" "$R/build/"
-cp "$H_REPO/components/drydock/version" "$R/components/drydock/"
+cp -R "$H_REPO/components/." "$R/components/"
+# spec: INGREDIENTS.md "Conformance deviations" -- the stand-in libcxx22 has no libc++abi, so its install-name entry would excuse nothing
+grep -v '^- standalone-install-name:deps/libcxx22/' "$H_REPO/INGREDIENTS.md" > "$R/INGREDIENTS.md"
 printf 'license\n' > "$R/LICENSE"
 printf 'readme\n' > "$R/README.md"
-sed '/^for entry in /s/ icu / /' "$PK/render-recipe.sh" > "$R/packaging/render-recipe.sh"
+# spec: build-pkg.sh takes its --requires from the rendered requires, so a changed floor there reaches the pkg
+sed '/^for entry in /s/avxemu>=20261207\.1/avxemu>=20261299.1/' "$PK/render-recipe.sh" > "$R/packaging/render-recipe.sh"
 git -C "$R" init -q
 git -C "$R" add -A
 git -C "$R" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm fixture
@@ -190,20 +193,90 @@ mkdir -p "$H/sy" "$H/b/claude-code-updater.app"
 cp "$H/shipyard/product-name.sh" "$H/sy/"
 REAL_SHIPYARD=$SHIPYARD_SCRIPTS
 cp "$REAL_SHIPYARD/mavericks_fetch.sh" "$H/sy/"
-printf '#!/bin/sh\nexec sh "%s/pkg_read.sh" "$@"\n' "$REAL_SHIPYARD" > "$H/sy/pkg_read.sh"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "$H/stage.log"\n' > "$H/sy/stage_product.sh"
+# platform: the checker's wrapper keeps the manifest build-standalone.sh hands it, which is gone once the build ends
+cat > "$H/sy/check-standalone-archive.sh" <<STUB
+#!/bin/sh
+printf '%s\n' "\$*" > "$H/csa.log"
+a=""; for x in "\$@"; do [ "\$a" != --plist ] || cp "\$x" "$H/csa.plist"; a=\$x; done
+exec sh "$REAL_SHIPYARD/check-standalone-archive.sh" "\$@"
+STUB
+for f in pkg_read.sh stage_standalone.sh stage_pkg_from_archive.sh; do
+  printf '#!/bin/sh\nexec sh "%s/%s" "$@"\n' "$REAL_SHIPYARD" "$f" > "$H/sy/$f"
+done
+# platform: stage_product.sh records its arguments and the root it was handed, which is the pkg's payload less the updater
+cat > "$H/sy/stage_product.sh" <<STUB
+#!/bin/sh
+printf '%s\n' "\$*" > "$H/stage.log"
+while [ \$# -gt 0 ]; do
+  [ "\$1" != --stage ] || (cd "\$2" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) > "$H/staged.list"
+  shift
+done
+STUB
 printf '#!/bin/sh\n' > "$H/sy/build_component_pkg.sh"
 printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" != --out ] || : > "$2"; shift; done\n' > "$H/sy/set_install_floor.sh"
-bp() { SHIPYARD_SCRIPTS="$H/sy" sh "$R/packaging/build-pkg.sh" "$H/b" 20261010.1 "$H/pkgout/cc.pkg"; }
-rc=0; out="$(bp 2>&1)" || rc=$?
-h_assert_eq 0 "$rc" "build-pkg runs with shipyard's scripts stubbed: $out"
+# platform: scripts, not host Mach-O files: a modern host's binaries fail the archive's 10.9 pin
+for p in avxemu:lib/libavxemu.dylib recaulk:lib/libRecaulkSystem.dylib libcxx22:lib/libc++.1.dylib icu:lib/libicucore.dylib computer-use-macosx:bin/computer-use-macosx; do
+  mkdir -p "$H/bundles/${p%%:*}/$(dirname "${p#*:}")"
+  printf '%s\n' "${p%%:*}" > "$H/bundles/${p%%:*}/${p#*:}"
+  : > "$H/bundles/${p%%:*}/mavergreen.plist"
+done
+V=20261010.1
+SAN="claude-code-$V-macos-x86_64.tar.gz"
+bs() { SHIPYARD_SCRIPTS="$H/sy" CC_STANDALONE_BUNDLES="$H/bundles" sh "$R/packaging/build-standalone.sh" "$V" "$1"; }
+bp() { SHIPYARD_SCRIPTS="$H/sy" sh "$R/packaging/build-pkg.sh" "$H/b" "$V" "$H/pkgout/cc.pkg" "$1"; }
+rc=0; sa="$(bs "$H/saout" 2>"$H/bs.err")" || rc=$?
+h_assert_eq 0 "$rc" "build-standalone runs with the bundles stood in: $(cat "$H/bs.err")"
+h_assert_eq "$H/saout/$SAN" "$sa" "build-standalone prints the archive's path, and only that"
+case "$(cat "$H/bs.err")" in *uncommitted*) h_assert_eq "no warning" "$(cat "$H/bs.err")" "a committed tree/ draws no warning" ;; esac
+tar -tzf "$H/saout/$SAN" 2>/dev/null | sed 's|/$||' | LC_ALL=C sort > "$H/sa.list" || :
+has() { h_assert_eq 1 "$(grep -cx "claude-code-$V/$1" "$H/sa.list")" "the archive holds $1"; }
+has bin/claude
+has libexec/drydock-macho-rewrite
+for f in recipe recipe-id requires version settings.json mcp-config.json claude-env.sh; do has "share/claude-code/$f"; done
+has share/doc/claude-code/LICENSE
+has share/doc/claude-code/README.md
+has deps/avxemu/lib/libavxemu.dylib
+has deps/recaulk/lib/libRecaulkSystem.dylib
+has deps/libcxx22/lib/libc++.1.dylib
+has deps/icu/lib/libicucore.dylib
+has deps/computer-use-macosx/bin/computer-use-macosx
+h_assert_eq 0 "$(grep -c 'mavergreen\.plist$' "$H/sa.list" || :)" "the archive holds no product manifest, its own or a bundle's"
+h_assert_eq 0 "$(grep -c '/libexec/mavergreen' "$H/sa.list" || :)" "the archive holds no pkg-only uninstall hook"
+h_assert_eq 0 "$(grep -vc "^claude-code-$V\(/\|\$\)" "$H/sa.list" || :)" "everything is under claude-code-$V/"
+mkdir "$H/sax"
+tar -xzf "$H/saout/$SAN" -C "$H/sax" 2>/dev/null || :
+h_assert_eq "$V" "$(cat "$H/sax/claude-code-$V/share/claude-code/version" 2>/dev/null)" "the archive says its version"
+h_assert_eq "$(cat "$H/sax/claude-code-$V/share/claude-code/recipe" "$H/sax/claude-code-$V/libexec/drydock-macho-rewrite" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)" \
+  "$(cat "$H/sax/claude-code-$V/share/claude-code/recipe-id" 2>/dev/null)" "the archive's recipe-id is sha256 of its recipe and its drydock"
+# spec: shipyard scripts/check-standalone-archive.sh -- given the requires in --plist, a bundled requirement's dylib may keep its own product's install name
+h_assert_contains "$(cat "$H/csa.log" 2>/dev/null)" "--repo $R --plist " "build-standalone checks the archive against this repo and a manifest of its requires"
+h_assert_eq "avxemu>=20261299.1 recaulk>=20261208.1 libcxx22>=22.1.8-mavericks.5 icu computer-use-macosx>=20261202.1" \
+  "$(sed -n 's|^ *<string>\(.*\)</string>$|\1|p' "$H/csa.plist" 2>/dev/null | sed 1d | sed 's/&gt;/>/g' | tr '\n' ' ' | sed 's/ $//')" "the manifest requires what the archive's requires names, in order"
+rc=0; out="$(sh "$REAL_SHIPYARD/check-standalone-archive.sh" --repo "$R" "$H/saout/$SAN" 2>&1)" || rc=$?
+h_assert_eq 0 "$rc" "check-standalone-archive.sh accepts the archive: $out"
+
+rc=0; out="$(bp "$sa" 2>&1)" || rc=$?
+h_assert_eq 0 "$rc" "build-pkg derives the pkg from the archive: $out"
 h_assert_ok test -f "$H/pkgout/cc.pkg"
-h_assert_contains "$(cat "$H/stage.log")" "--slim-host libexec/drydock-macho-rewrite" "the bundled universal patcher is slimmed to the install host"
-h_assert_contains "$(cat "$H/stage.log")" "--version 20261010.1 --requires avxemu>=20261207.1 --requires recaulk>=20261208.1 --requires libcxx22>=22.1.8-mavericks.5 --requires computer-use-macosx>=20261202.1 --preinstall-hook " "build-pkg requires exactly the products render-recipe lists, in its order"
-case "$out" in *uncommitted*) h_assert_eq "no warning" "$out" "a committed tree/ draws no warning" ;; esac
+h_assert_contains "$(cat "$H/stage.log" 2>/dev/null)" "--slim-host libexec/drydock-macho-rewrite" "the bundled universal patcher is slimmed to the install host"
+h_assert_contains "$(cat "$H/stage.log" 2>/dev/null)" "--version $V --requires avxemu>=20261299.1 --requires recaulk>=20261208.1 --requires libcxx22>=22.1.8-mavericks.5 --requires icu --requires computer-use-macosx>=20261202.1 --preinstall-hook " "build-pkg requires exactly the products render-recipe lists, in its order"
+# spec: packaging/build-pkg.sh -- the pkg installs what it did before the archive: tree/ as committed, the drydock, the rendered recipe, and the docs
+{ git -C "$R" ls-files tree | sed 's|^tree/||'
+  printf '%s\n' libexec/drydock-macho-rewrite share/claude-code/recipe share/claude-code/recipe-id share/claude-code/requires \
+    share/doc/claude-code/LICENSE share/doc/claude-code/README.md
+} | sed 's|^|usr/local/mavergreen/claude-code/|' | LC_ALL=C sort > "$H/want.list"
+rc=0; d="$(diff "$H/want.list" "$H/staged.list" 2>&1)" || rc=$?
+h_assert_eq 0 "$rc" "the pkg's payload is what it was before the archive, without deps/: $d"
+mkdir -p "$H/bad"
+cp "$sa" "$H/bad/claude-code-20261010.2-macos-x86_64.tar.gz"
+rc=0; out="$(bp "$H/bad/claude-code-20261010.2-macos-x86_64.tar.gz" 2>&1)" || rc=$?
+h_assert_eq 1 "$rc" "an archive of another version is refused"
+h_assert_contains "$out" "is not $SAN" "and build-pkg says why"
+
 printf '# a local edit\n' >> "$R/tree/bin/claude"
 : > "$R/tree/untracked"
-rc=0; out="$(bp 2>&1)" || rc=$?
+rc=0; sa2="$(bs "$H/saout2" 2>"$H/bs.err")" || rc=$?
 h_assert_eq 0 "$rc" "a tree/ with uncommitted changes still builds"
-h_assert_contains "$out" "build-pkg: tree/ has uncommitted changes, which this package leaves out (it stages tree/ as committed at HEAD)" "and warns that they are not in the package"
+h_assert_contains "$(cat "$H/bs.err")" "build-standalone: tree/ has uncommitted changes, which this archive leaves out (it stages tree/ as committed at HEAD)" "and warns that they are not in the archive, nor the pkg derived from it"
+h_assert_eq 0 "$(tar -tzf "$sa2" 2>/dev/null | grep -c untracked || :)" "an untracked file in tree/ stays out of the archive"
 h_done
