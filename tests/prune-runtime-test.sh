@@ -11,7 +11,6 @@ CC_LIBEXEC="$H/root/usr/local/mavergreen/claude-code/libexec/claude-code"
 mkdir -p "$H/root/usr/local/mavergreen/claude-code/bin"
 cc_init "$H/root/usr/local/mavergreen/claude-code/bin/claude"
 
-h_fake_drydock
 ID="pkg-$(cc_recipe_key)"
 OLD="pkg-0123456789abcdef"
 

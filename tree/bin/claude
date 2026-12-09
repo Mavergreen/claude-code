@@ -40,6 +40,7 @@ cc_refuse_predating "$@"
 cc_takeover || :
 cc_claim_link || :
 V=$(cc_choose) || { cc_record_intent "$@"; exit 1; }
+CC_RENDERED_DIR="$(cc_rendered_dir)"
 CC_RECIPE_KEY="$(cc_recipe_key)" || { cc_record_intent "$@"; exit 1; }
 P=$(cc_runnable "$V") || { cc_record_intent "$@"; exit 1; }
 cc_record_intent "$@"

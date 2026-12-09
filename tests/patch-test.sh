@@ -21,13 +21,14 @@ h_cdn_publish 2.1.290
 cc_fetch 2.1.289
 cc_fetch 2.1.290
 
-DD="$CC_TREE/libexec/drydock-macho-rewrite"
-key() { cat "$CC_STATE/rendered/recipe" "$DD" | shasum -a 256 | cut -c1-16; }
+RID="$CC_TREE/share/claude-code/recipe-id"
+RD="$CC_STATE/rendered/pkg-$(printf '%s' "$CC_TREE" | shasum -a 256 | cut -c1-16)"
+key() { cat "$RD/recipe" "$RID" | shasum -a 256 | cut -c1-16; }
 h_assert_eq "$(cc_data_home)/claude-code/cache" "$CC_CACHE" "the cache is under the data home"
 h_assert_eq "$(cc_data_home)/claude-code/state" "$CC_STATE" "and so is the state"
 cc_recipe_key >/dev/null
 ID="$(key)"
-h_assert_eq "$ID" "$(cc_recipe_key)" "the recipe key is the first 16 hex of sha256 of the rendered recipe then drydock"
+h_assert_eq "$ID" "$(cc_recipe_key)" "the recipe key is the first 16 hex of sha256 of the rendered recipe, in this tree's rendered directory, then recipe-id"
 E289="$CC_CACHE/2.1.289-pkg-$ID/claude"
 h_assert_eq "$E289" "$(cc_entry 2.1.289)" "entry path names the version, the flavour and the recipe key"
 h_assert_eq "2.1.289" "$(cc_entry_version "$E289")" "an entry path names its version"
@@ -39,9 +40,10 @@ rmdir "$CC_TREE/deps"
 h_assert_eq "pkg" "$(cc_flavour)" "a tree without deps/ is the pkg flavour"
 h_assert_eq "$CC_CACHE/2.1.289-pkg-0123456789abcdef/claude" "$(CC_RECIPE_KEY=0123456789abcdef; cc_entry 2.1.289)" "a launcher's CC_RECIPE_KEY stands for the key, computed once"
 h_assert_eq "" "$(CC_RECIPE_KEY=0123456789abcdef; cc_init "$H/root/usr/local/mavergreen/claude-code/bin/claude"; printf %s "$CC_RECIPE_KEY")" "cc_init forgets any inherited CC_RECIPE_KEY"
-printf 'drydock two\n' >> "$DD"
-h_assert_eq "different" "$([ "$ID" = "$(cc_recipe_key)" ] && echo same || echo different)" "another drydock, another key"
-h_fake_drydock
+cp "$RID" "$H/recipe-id.orig"
+printf 'another drydock\n' > "$RID"
+h_assert_eq "different" "$([ "$ID" = "$(cc_recipe_key)" ] && echo same || echo different)" "another recipe-id, as another drydock makes, another key"
+cp "$H/recipe-id.orig" "$RID"
 
 h_assert_eq "$E289" "$(cc_runnable 2.1.289)" "runnable prints the entry"
 h_assert_ok test -x "$E289"
@@ -177,11 +179,11 @@ ERR="$( (cc_runnable 2.1.289 2>&1 >/dev/null) || true)"
 h_assert_contains "$ERR" "share/claude-code/recipe" "missing recipe dies, naming it"
 h_assert_absent "$CC_CACHE" "no cache entry without a recipe"
 mv "$H/recipe.save" "$CC_TREE/share/claude-code/recipe"
-mv "$DD" "$H/drydock.save"
+mv "$RID" "$H/recipe-id.save"
 ERR="$( (cc_runnable 2.1.289 2>&1 >/dev/null) || true)"
-h_assert_contains "$ERR" "drydock-macho-rewrite" "missing drydock dies, naming it"
-h_assert_absent "$CC_CACHE" "no cache entry without drydock"
-mv "$H/drydock.save" "$DD"
+h_assert_contains "$ERR" "recipe-id" "missing recipe-id dies, naming it"
+h_assert_absent "$CC_CACHE" "no cache entry without recipe-id"
+mv "$H/recipe-id.save" "$RID"
 
 KEY="$(cc_recipe_key)"
 h_cdn_publish 2.1.299

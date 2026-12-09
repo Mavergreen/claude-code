@@ -1,17 +1,16 @@
 #!/bin/sh
 # platform: macOS-only -- the launcher patches Claude Code for Mac OS X 10.9 with drydock-macho-rewrite
 
-# spec: tests/patch-test.sh -- a patched copy's key covers the recipe as rendered for this tree and the
-#       drydock that applies it. A pkg and an archive launcher share state/, so the key and drydock each
-#       take a fresh rendering rather than state/rendered/recipe, which the other may be rewriting.
-# platform: hashing drydock takes about 50 ms on a 10.9 Mac, so a launcher sets CC_RECIPE_KEY once,
-#           unexported, and every later call in that process returns it
+# spec: tests/patch-test.sh -- a patched copy's key covers the recipe as rendered for this tree and
+#       recipe-id, which packaging/render-recipe.sh made from the recipe and the drydock that applies it
+# platform: rendering and shasum's perl start cost tens of ms on a 10.9 Mac, so a launcher sets
+#           CC_RECIPE_KEY once, unexported, and every later call in that process returns it
 cc_recipe_key() {
   if [ -n "${CC_RECIPE_KEY-}" ]; then printf '%s\n' "$CC_RECIPE_KEY"; return 0; fi
-  _cc_kd="$CC_TREE/libexec/drydock-macho-rewrite"
-  cc_rendered recipe >/dev/null || cc_die "could not render $CC_TREE/share/claude-code/recipe into $CC_STATE/rendered"
-  [ -f "$_cc_kd" ] || cc_die "missing $_cc_kd"
-  { cc_render "$CC_TREE/share/claude-code/recipe" && cat "$_cc_kd"; } | shasum -a 256 | cut -c1-16
+  _cc_ki="$CC_TREE/share/claude-code/recipe-id"
+  [ -s "$_cc_ki" ] || cc_die "missing or empty $_cc_ki"
+  _cc_kr="$(cc_rendered recipe)" || cc_die "could not render $CC_TREE/share/claude-code/recipe into $(cc_rendered_dir)"
+  cat "$_cc_kr" "$_cc_ki" | shasum -a 256 | cut -c1-16
 }
 
 cc_entry() {
@@ -77,18 +76,18 @@ cc_build() {
   mkdir -p "$_cc_bd" || { echo "could not create $_cc_bd" > "$CC_STATE/last-patch-error"; return 3; }
   find "$_cc_bd" -name 'claude.*' -type f -mmin +60 -exec rm -f {} + 2>/dev/null
   _cc_bt="$(mktemp "$_cc_bd/claude.$$.XXXXXX")" || { echo "could not create a temporary file in $_cc_bd" > "$CC_STATE/last-patch-error"; return 3; }
-  if ! cc_render "$CC_TREE/share/claude-code/recipe" > "$_cc_bt.recipe"; then
-    echo "could not render $CC_TREE/share/claude-code/recipe" > "$CC_STATE/last-patch-error"
-    rm -f "$_cc_bt" "$_cc_bt.recipe"
+  if ! _cc_br="$(cc_rendered recipe)"; then
+    echo "could not render $CC_TREE/share/claude-code/recipe into $(cc_rendered_dir)" > "$CC_STATE/last-patch-error"
+    rm -f "$_cc_bt"
     return 3
   fi
   if ! "$CC_TREE/libexec/drydock-macho-rewrite" "$CC_VERSIONS/$_cc_bv" "$_cc_bt" \
-      < "$_cc_bt.recipe" > "$_cc_bt.log" 2>&1; then
+      < "$_cc_br" > "$_cc_bt.log" 2>&1; then
     mv -f "$_cc_bt.log" "$CC_STATE/last-patch-error"
-    rm -f "$_cc_bt" "$_cc_bt.log" "$_cc_bt.recipe"
+    rm -f "$_cc_bt" "$_cc_bt.log"
     return 3
   fi
-  rm -f "$_cc_bt.log" "$_cc_bt.recipe"
+  rm -f "$_cc_bt.log"
   if ! chmod +x "$_cc_bt"; then
     echo "could not install the patched copy as $_cc_be" > "$CC_STATE/last-patch-error"
     rm -f "$_cc_bt"

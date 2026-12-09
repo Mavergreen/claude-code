@@ -39,6 +39,7 @@ cc_init() {
   CC_LINK="$HOME/.local/bin/claude"
   CC_CDN="${CLAUDE_CODE_CDN:-https://downloads.claude.ai/claude-code-releases}"
   CC_RECIPE_KEY=""
+  CC_RENDERED_DIR=""
 }
 
 # spec: tests/lib-test.sh -- an archive bundles each requirement under deps/SHORT; the pkg finds it installed beside itself
@@ -62,8 +63,10 @@ cc_tree_ref() {
 }
 
 # spec: tests/lib-test.sh -- FILE with each @SHORT@ that requires names, and @TREE@, filled in, on
-#       stdout; in a .json file a value is escaped as a JSON string's contents. awk takes the values
-#       as operands, not -v, so it reads every other byte literally.
+#       stdout; in a .json file a value is escaped as a JSON string's contents, control characters
+#       included. Claude Code runs settings.json's hook command in a shell, so there a value is first
+#       quoted for the single quotes around it, each ' as '\''. awk takes the values as operands, not
+#       -v, so it reads every other byte literally.
 # platform: drydock splits a recipe line into fields as a shell would (its src/script.c, ms_split), so
 #           elsewhere, in the recipe, a value gets a backslash before each blank, quote, backslash or #
 cc_render() (
@@ -71,7 +74,11 @@ cc_render() (
   [ -f "$1" ] && [ -f "$_cc_ns" ] || exit 1
   _cc_nf="$1"
   _cc_nt="$(cc_tree_ref)"
-  case "$_cc_nf" in *.json) set -- json ;; *) set -- recipe ;; esac
+  case "$_cc_nf" in
+    settings.json|*/settings.json) set -- shell-json ;;
+    *.json) set -- json ;;
+    *) set -- recipe ;;
+  esac
   while read -r _cc_nq _cc_nrest || [ -n "$_cc_nq" ]; do
     [ -n "$_cc_nq" ] || continue
     if [ -d "$CC_TREE/deps/$_cc_nq" ]; then set -- "$@" "$_cc_nq" "$_cc_nt/deps/$_cc_nq"
@@ -79,14 +86,38 @@ cc_render() (
   done < "$_cc_ns"
   set -- "$@" TREE "$_cc_nt"
   awk '
-    function esc(v, set,   o, i, c) {
+    function recipe(v,   o, i, c) {
       o = ""
-      for (i = 1; i <= length(v); i++) { c = substr(v, i, 1); o = o (index(set, c) ? "\\" : "") c }
+      for (i = 1; i <= length(v); i++) { c = substr(v, i, 1); o = o (index(" \t'"'"'\"\\#", c) ? "\\" : "") c }
+      return o
+    }
+    function shell(v,   o, i, c) {
+      o = ""
+      for (i = 1; i <= length(v); i++) { c = substr(v, i, 1); o = o (c == "'"'"'" ? "'"'"'\\'"'"''"'"'" : c) }
+      return o
+    }
+    function json(v,   o, i, c) {
+      o = ""
+      for (i = 1; i <= length(v); i++) {
+        c = substr(v, i, 1)
+        if (c == "\\" || c == "\"") o = o "\\" c
+        else if (c == "\t") o = o "\\t"
+        else if (c == "\n") o = o "\\n"
+        else if (c == "\r") o = o "\\r"
+        else if (c in ctl) o = o sprintf("\\u%04x", ctl[c])
+        else o = o c
+      }
       return o
     }
     BEGIN {
-      set = (ARGV[1] == "json") ? "\\\"" : " \t'"'"'\"\\#"
-      for (i = 2; i + 1 < ARGC; i += 2) m[ARGV[i]] = esc(ARGV[i + 1], set)
+      for (k = 1; k < 32; k++) ctl[sprintf("%c", k)] = k
+      mode = ARGV[1]
+      for (i = 2; i + 1 < ARGC; i += 2) {
+        v = ARGV[i + 1]
+        if (mode == "recipe") v = recipe(v)
+        else { if (mode == "shell-json") v = shell(v); v = json(v) }
+        m[ARGV[i]] = v
+      }
       ARGC = 1
     }
     {
@@ -100,14 +131,24 @@ cc_render() (
     }' "$@" < "$_cc_nf"
 )
 
-# spec: the rendered copy of share/claude-code/NAME in state/, rewritten only when it differs; prints its path
+# spec: tests/launcher-test.sh -- each tree renders into its own directory, so the pkg, the installed
+#       archive and a trial archive, which share state/, never rewrite each other's rendered files
+# platform: shasum is a perl start on a 10.9 Mac, so a launcher sets CC_RENDERED_DIR once, unexported
+cc_rendered_dir() {
+  if [ -n "${CC_RENDERED_DIR-}" ]; then printf '%s\n' "$CC_RENDERED_DIR"; return 0; fi
+  printf '%s/rendered/%s-%s\n' "$CC_STATE" "$(cc_flavour)" "$(printf '%s' "$(cc_tree_ref)" | shasum -a 256 | cut -c1-16)"
+}
+
+# spec: tests/lib-test.sh -- the rendered copy of share/claude-code/NAME in this tree's rendered
+#       directory, rewritten only when it differs; prints its path
 cc_rendered() {
-  _cc_dn="$CC_STATE/rendered/$1"
+  _cc_dd="$(cc_rendered_dir)"
+  _cc_dn="$_cc_dd/$1"
   _cc_ds="$CC_TREE/share/claude-code/$1"
   [ -f "$_cc_ds" ] || return 1
   if ! cc_render "$_cc_ds" 2>/dev/null | cmp -s - "$_cc_dn"; then
-    mkdir -p "$CC_STATE/rendered" || return 1
-    _cc_dt="$(mktemp "$CC_STATE/rendered/.$1.XXXXXX")" || return 1
+    mkdir -p "$_cc_dd" || return 1
+    _cc_dt="$(mktemp "$_cc_dd/.$1.XXXXXX")" || return 1
     if cc_render "$_cc_ds" > "$_cc_dt" && chmod 644 "$_cc_dt" && mv -f "$_cc_dt" "$_cc_dn"; then :
     else rm -f "$_cc_dt"; return 1; fi
   fi

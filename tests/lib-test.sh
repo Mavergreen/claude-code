@@ -79,7 +79,27 @@ printf '@avxemu@/lib\n' > "$H/tpl2.json"
 h_assert_eq '/a b/&|\\x\\n%s\"#'"'"'/avxemu/lib' "$(CC_MG='/a b/&|\x\n%s"#'"'"; cc_render "$H/tpl2.json")" "in a .json file a value's backslashes and quotes are escaped for a JSON string, and its /, &, |, % and the rest are literal"
 printf 'dylib insert @avxemu@/lib\n' > "$H/recipe2"
 h_assert_eq 'dylib insert /a\ b/&|\\x\\n%s\"\#\'"'"'\	/avxemu/lib' "$(CC_MG="/a b/&|\\x\\n%s\"#'$(printf '\t')"; cc_render "$H/recipe2")" "in the recipe a value's blanks, quotes, backslashes and # are escaped as drydock reads them, and the rest is literal"
+printf '@avxemu@/lib\n' > "$H/tpl3.json"
+h_assert_eq '/t\tn\nr\rc\u0001e\u001f/avxemu/lib' "$(CC_MG="$(printf '/t\tn\nr\rc\001e\037')"; cc_render "$H/tpl3.json")" "in a .json file a tab, newline, carriage return and other control characters are escaped for a JSON string"
 h_assert_fails cc_render "$H/no such template"
+
+# spec: tree/libexec/claude-code/lib.sh cc_render -- settings.json's hook runs in a shell, so its value is quoted for one, then escaped for JSON
+Q="$H/it's \"q\" \\b	t"
+mkdir -p "$Q/claude-code"
+ln -s "$T" "$Q/claude-code/current"
+hookcmd="$(XDG_DATA_HOME="$Q"; cc_render "$T/share/claude-code/settings.json" | "$CC_PYTHON" -c 'import json,sys; print(json.load(sys.stdin)["hooks"]["SessionEnd"][0]["hooks"][0]["command"])')"
+h_assert_eq "1 $Q/claude-code/current/libexec/claude-code/prepare" "$(sh -c "set -- $hookcmd; printf '%s %s' \"\$#\" \"\$1\"")" "under a data home holding ', \", \\ and a tab, the hook is valid JSON whose command a shell runs as the one word naming prepare"
+rm -rf "$Q"
+
+# spec: tree/libexec/claude-code/lib.sh cc_rendered_dir -- each tree renders into its own directory
+RDP="$CC_STATE/rendered/pkg-$(printf '%s' "$PT" | shasum -a 256 | cut -c1-16)"
+h_assert_eq "$RDP" "$(cc_rendered_dir)" "the pkg renders into pkg-<16 hex of sha256 of its tree>"
+mkdir -p "$PT/deps"
+h_assert_eq "$CC_STATE/rendered/standalone-$(printf '%s' "$PT" | shasum -a 256 | cut -c1-16)" "$(cc_rendered_dir)" "an archive renders into standalone-<16 hex of sha256 of its tree>"
+h_assert_eq "$CC_STATE/rendered/pkg-0123" "$(CC_RENDERED_DIR="$CC_STATE/rendered/pkg-0123"; cc_rendered_dir)" "a launcher's CC_RENDERED_DIR stands for it, computed once"
+rmdir "$PT/deps"
+h_assert_eq "$RDP/settings.json" "$(cc_rendered settings.json)" "cc_rendered writes into that directory"
+h_assert_eq "" "$(CC_RENDERED_DIR=x; cc_init "$H/links/hop1"; printf %s "$CC_RENDERED_DIR")" "cc_init forgets any inherited CC_RENDERED_DIR"
 
 h_cdn_publish 2.1.5
 h_cdn_latest 2.1.5

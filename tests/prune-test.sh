@@ -17,7 +17,6 @@ chmod +x "$H/lsof-unheld"
 CC_LSOF="$H/lsof-unheld"
 export CC_LSOF
 
-h_fake_drydock
 ID="pkg-$(cc_recipe_key)"
 OLD="pkg-0123456789abcdef"
 
