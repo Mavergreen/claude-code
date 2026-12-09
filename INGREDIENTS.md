@@ -50,6 +50,7 @@ The date comes from the newest own-code commit through shipyard’s `release-ver
 - standalone-text:libexec/claude-code/takeover.sh: it names the pkg's link target, /usr/local/mavergreen/bin/claude, only to recognize a link the pkg made and replace it with the installed archive's; it never reads or runs anything there. Reconsider if the pkg stops linking ~/.local/bin/claude.
 - standalone-install-name:deps/libcxx22/lib/libc++abi.1.dylib: the family ABI forwarding library uses one identity per process and is loaded by its companion through @loader_path. Retire with the corresponding clang-22 exception.
 - cxxabi:claude-code-*/deps/libcxx22/lib/libc++abi.1.dylib: the archive carries one byte-identical copy of the verified family ABI forwarding library, which the patched Claude Code loads through the bundled libc++. Retire with the corresponding libcxx22 conformance declaration.
+- cxxabi:claude-code-*/deps/recaulk/lib/librecaulk-cxxabi-exports.a: the archive carries Recaulk's own standalone archive unchanged, and with it this static archive, which deliberately defines the two C++ ABI vtables the system exports, `__ZTVN10__cxxabiv119__pointer_type_infoE` and `__ZTVN10__cxxabiv129__pointer_to_member_type_infoE`, so that libcxx22's `libc++abi.1.dylib`, its one intended consumer, exports them; nothing in this archive links it. Retire with the corresponding recaulk conformance declaration.
 
 ## Upstream release notes
 
