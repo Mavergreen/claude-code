@@ -44,20 +44,20 @@ export PURSER_CLAUDE_CURL PURSER_CLAUDE_SECURITY PURSER_CLAUDE_SCRIPT PURSER_CLA
 run_prov() { "$PROV" > "$H/out" 2> "$H/err" && rc=0 || rc=$?; }
 jq_get() { /usr/bin/perl -MJSON::PP -e 'my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> }); my $v = eval $ARGV[0]; print defined($v) ? $v : "UNDEF"' "$1" < "$H/out"; }
 
-# spec: missing credentials file and absent Keychain item -> not signed in
+# spec: Mavergreen/purser DESIGN.md -- missing credentials file and absent Keychain item -> not signed in
 printf '44' > "$H/sec.rc"
 run_prov
 h_assert_eq 0 "$rc" "not signed in exits 0 with structured error"
 h_assert_eq "error" "$(jq_get '$d->{status}')" "not signed in status"
 h_assert_eq 'Not signed in: run "claude" to sign in' "$(jq_get '$d->{message}')" "not signed in message"
 
-# spec: Keychain present + background fetch -> prompts user without reading secret
+# spec: Mavergreen/purser DESIGN.md -- Keychain present + background fetch -> prompts user without reading secret
 printf '0' > "$H/sec.rc"
 run_prov
 h_assert_eq "error" "$(jq_get '$d->{status}')" "background keychain status"
 h_assert_eq "Claude's login is in the Keychain; allow access when asked" "$(jq_get '$d->{message}')" "background keychain message"
 
-# spec: Keychain present + interactive fetch -> reads secret and fetches usage
+# spec: Mavergreen/purser DESIGN.md -- Keychain present + interactive fetch -> reads secret and fetches usage
 printf '{"claudeAiOauth":{"accessToken":"kc-tok","expiresAt":4102444800000}}\n' > "$H/sec.out"
 printf '{"seven_day":{"utilization":62,"resets_at":"2026-12-12T14:00:00Z"},"five_hour":{"utilization":12,"resets_at":"2026-12-11T20:40:00Z"}}' > "$H/curl.body"
 printf '200' > "$H/curl.code"
@@ -71,7 +71,7 @@ h_assert_eq "5-hour" "$(jq_get '$d->{windows}[1]{label}')" "second window is 5-h
 h_assert_contains "$(cat "$H/curl.cfg")" 'Authorization: Bearer kc-tok' "bearer token passed via curl stdin config"
 h_assert_contains "$(cat "$H/curl.cfg")" 'anthropic-beta: oauth-2025-04-20' "anthropic-beta header sent"
 
-# spec: file credentials with clamping over 100 and missing 5-hour window
+# spec: Mavergreen/purser DESIGN.md -- file credentials with clamping over 100 and missing 5-hour window
 mkdir -p "$HOME/.claude"
 printf '{"claudeAiOauth":{"accessToken":"file-tok","expiresAt":4102444800000}}\n' > "$HOME/.claude/.credentials.json"
 printf '{"seven_day":{"utilization":115.5,"resets_at":"2026-12-12T14:00:00Z"},"five_hour":null}' > "$H/curl.body"
@@ -81,26 +81,26 @@ h_assert_eq "0" "$(jq_get '$d->{remaining_percent}')" "over-100 clamped to 0 rem
 h_assert_eq "100" "$(jq_get '$d->{windows}[0]{used_percent}')" "over-100 clamped to 100 used"
 h_assert_eq "1" "$(jq_get 'scalar(@{$d->{windows}})')" "null five_hour omitted"
 
-# spec: string utilization is rejected as unexpected
+# spec: Mavergreen/purser DESIGN.md -- string utilization is rejected as unexpected
 printf '{"seven_day":{"utilization":"62"}}' > "$H/curl.body"
 run_prov
 h_assert_eq "error" "$(jq_get '$d->{status}')" "string utilization rejected"
 h_assert_eq "Unexpected response from Anthropic" "$(jq_get '$d->{message}')" "unexpected response message"
 
-# spec: curl transport failure reports offline
+# spec: Mavergreen/purser DESIGN.md -- curl transport failure reports offline
 printf '6' > "$H/curl.rc"
 run_prov
 h_assert_eq "error" "$(jq_get '$d->{status}')" "offline status"
 h_assert_eq "Couldn't reach Anthropic (offline?)" "$(jq_get '$d->{message}')" "offline message"
 printf '0' > "$H/curl.rc"
 
-# spec: expired refresh token skips renewal
+# spec: Mavergreen/purser DESIGN.md -- expired refresh token skips renewal
 printf '{"claudeAiOauth":{"accessToken":"old","expiresAt":1000000,"refreshTokenExpiresAt":1000000}}\n' > "$HOME/.claude/.credentials.json"
 run_prov
 h_assert_eq "error" "$(jq_get '$d->{status}')" "expired refresh status"
 h_assert_eq 'Signed out or expired: run "claude" to sign in again' "$(jq_get '$d->{message}')" "expired refresh message"
 
-# spec: expired access token triggers delegated renewal and retries
+# spec: Mavergreen/purser DESIGN.md -- expired access token triggers delegated renewal and retries
 printf '{"claudeAiOauth":{"accessToken":"old","expiresAt":1000000,"refreshTokenExpiresAt":4102444800000}}\n' > "$HOME/.claude/.credentials.json"
 printf '{"seven_day":{"utilization":25,"resets_at":"2026-12-12T14:00:00Z"}}' > "$H/curl.body"
 cat > "$H/bin/fake-claude" <<'CL'
@@ -113,7 +113,7 @@ h_assert_eq "ok" "$(jq_get '$d->{status}')" "delegated renewal succeeds"
 h_assert_eq "75" "$(jq_get '$d->{remaining_percent}')" "retried with renewed token"
 h_assert_contains "$(cat "$H/curl.cfg")" 'Authorization: Bearer fresh-tok' "renewed token used"
 
-# spec: failed renewal records cooldown so a second run skips spawning claude
+# spec: Mavergreen/purser DESIGN.md -- failed renewal records cooldown so a second run skips spawning claude
 printf '{"claudeAiOauth":{"accessToken":"old","expiresAt":1000000,"refreshTokenExpiresAt":4102444800000}}\n' > "$HOME/.claude/.credentials.json"
 cat > "$H/bin/fake-claude" <<'CL'
 #!/bin/sh

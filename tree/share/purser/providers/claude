@@ -145,7 +145,6 @@ sub find_claude_cli {
     my $self = Cwd::abs_path($0) || $0;
     my $tree_bin = File::Basename::dirname($self) . '/../../../bin/claude';
     return $tree_bin if -x $tree_bin;
-    return '/usr/local/mavergreen/bin/claude' if -x '/usr/local/mavergreen/bin/claude';
     for my $dir (split /:/, ($ENV{PATH} || '')) {
         next unless length($dir);
         $dir =~ s{/+\z}{} unless $dir eq '/';
