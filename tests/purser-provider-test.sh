@@ -94,7 +94,22 @@ h_assert_eq "error" "$(jq_get '$d->{status}')" "offline status"
 h_assert_eq "Couldn't reach Anthropic (offline?)" "$(jq_get '$d->{message}')" "offline message"
 printf '0' > "$H/curl.rc"
 
-# spec: Mavergreen/purser DESIGN.md -- expired refresh token skips renewal
+# spec: Mavergreen/purser DESIGN.md -- expired file falls back to Keychain when present
+printf '0' > "$H/sec.rc"
+printf '{"claudeAiOauth":{"accessToken":"stale-file-tok","expiresAt":1000000,"refreshTokenExpiresAt":4102444800000}}\n' > "$HOME/.claude/.credentials.json"
+printf '{"claudeAiOauth":{"accessToken":"fresh-kc-tok","expiresAt":4102444800000}}\n' > "$H/sec.out"
+printf '{"seven_day":{"utilization":30,"resets_at":"2026-12-12T14:00:00Z"}}' > "$H/curl.body"
+printf '200' > "$H/curl.code"
+PURSER_INTERACTIVE=0 run_prov
+h_assert_eq "error" "$(jq_get '$d->{status}')" "stale file + keychain in background asks for keychain"
+h_assert_eq "Claude's login is in the Keychain; allow access when asked" "$(jq_get '$d->{message}')" "stale file + keychain background message"
+PURSER_INTERACTIVE=1 run_prov
+h_assert_eq "ok" "$(jq_get '$d->{status}')" "stale file + keychain interactive succeeds"
+h_assert_eq "70" "$(jq_get '$d->{remaining_percent}')" "stale file + keychain uses fresh keychain token"
+h_assert_contains "$(cat "$H/curl.cfg")" 'Authorization: Bearer fresh-kc-tok' "keychain token sent"
+
+# spec: Mavergreen/purser DESIGN.md -- expired refresh token skips renewal when keychain is absent
+printf '44' > "$H/sec.rc"
 printf '{"claudeAiOauth":{"accessToken":"old","expiresAt":1000000,"refreshTokenExpiresAt":1000000}}\n' > "$HOME/.claude/.credentials.json"
 run_prov
 h_assert_eq "error" "$(jq_get '$d->{status}')" "expired refresh status"

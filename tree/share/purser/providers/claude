@@ -105,22 +105,8 @@ sub run_security {
     return ($rc, $stdout);
 }
 
-sub read_credentials {
-    my ($now) = @_;
-    my $raw = read_file_bytes(credentials_path());
-    if (!defined $raw) {
-        my ($rc) = run_security('find-generic-password', '-s', $KEYCHAIN_SERVICE);
-        return ('NOT_SIGNED_IN', undef) if $rc != 0;
-        return ('KEYCHAIN', undef) unless $INTERACTIVE;
-        my ($wrc, $secret) = run_security('find-generic-password', '-s', $KEYCHAIN_SERVICE, '-w');
-        return ('KEYCHAIN', undef) if $wrc != 0 || !length($secret);
-        $secret =~ s/\r?\n\z//;
-        if ($secret !~ /^\s*\{/ && $secret =~ /^(?:[0-9A-Fa-f]{2})+$/) {
-            $secret = pack('H*', $secret);
-        }
-        $raw = $secret;
-    }
-
+sub parse_credentials_json {
+    my ($raw, $now, $source) = @_;
     my $doc = decode_json_safe($raw);
     return ('UNEXPECTED', undef) unless ref($doc) eq 'HASH';
     my $oauth = $doc->{claudeAiOauth};
@@ -130,12 +116,51 @@ sub read_credentials {
 
     my $exp = is_json_num($oauth->{expiresAt}) ? int($oauth->{expiresAt} / 1000) : 0;
     my $rexp = is_json_num($oauth->{refreshTokenExpiresAt}) ? int($oauth->{refreshTokenExpiresAt} / 1000) : 0;
-    my $creds = { token => $tok, expires_at => $exp, refresh_expires_at => $rexp };
+    my $creds = {
+        token              => $tok,
+        expires_at         => $exp,
+        refresh_expires_at => $rexp,
+        source             => $source,
+    };
     if ($exp && $exp <= $now) {
         return ('SIGN_IN_AGAIN', undef) if $rexp && $rexp <= $now;
         return ('NEEDS_REFRESH', $creds);
     }
     return ('OK', $creds);
+}
+
+sub read_keychain_credentials {
+    my ($now) = @_;
+    my ($rc) = run_security('find-generic-password', '-s', $KEYCHAIN_SERVICE);
+    return ('NOT_SIGNED_IN', undef) if $rc != 0;
+    return ('KEYCHAIN', undef) unless $INTERACTIVE;
+    my ($wrc, $secret) = run_security('find-generic-password', '-s', $KEYCHAIN_SERVICE, '-w');
+    return ('KEYCHAIN', undef) if $wrc != 0 || !length($secret);
+    $secret =~ s/\r?\n\z//;
+    if ($secret !~ /^\s*\{/ && $secret =~ /^(?:[0-9A-Fa-f]{2})+$/) {
+        $secret = pack('H*', $secret);
+    }
+    return parse_credentials_json($secret, $now, 'keychain');
+}
+
+sub read_credentials {
+    my ($now) = @_;
+    my $raw = read_file_bytes(credentials_path());
+    if (!defined $raw) {
+        return read_keychain_credentials($now);
+    }
+
+    my ($fst, $fcreds) = parse_credentials_json($raw, $now, 'file');
+    return ($fst, $fcreds) if $fst eq 'OK';
+
+    my ($kst, $kcreds) = read_keychain_credentials($now);
+    return ($kst, $kcreds) if $kst eq 'OK' || $kst eq 'KEYCHAIN';
+    if ($kst eq 'NEEDS_REFRESH') {
+        if ($fst ne 'NEEDS_REFRESH' || ($kcreds->{expires_at} || 0) >= ($fcreds->{expires_at} || 0)) {
+            return ($kst, $kcreds);
+        }
+    }
+    return ($fst, $fcreds);
 }
 
 sub find_claude_cli {
@@ -159,6 +184,10 @@ sub renewal_allowed {
     my @st = stat($COOLDOWN_FILE);
     return 1 unless @st;
     return ($now - $st[9] >= 1800) ? 1 : 0;
+}
+
+sub clear_renewal_failure {
+    unlink($COOLDOWN_FILE) if -e $COOLDOWN_FILE;
 }
 
 sub record_renewal_failure {
@@ -295,11 +324,25 @@ sub status_to_error {
 my $now = time();
 my ($status, $creds) = read_credentials($now);
 my $renewed = 0;
+my $tried_keychain_fallback = 0;
 my $body = '';
 
 while (1) {
     if ($status eq 'OK') {
         ($status, $body) = fetch_usage_http($creds->{token});
+        if ($status eq 'NEEDS_REFRESH' && !$tried_keychain_fallback && ($creds->{source} || '') eq 'file') {
+            $tried_keychain_fallback = 1;
+            my ($kst, $kcreds) = read_keychain_credentials(time());
+            if ($kst eq 'KEYCHAIN') {
+                $status = 'KEYCHAIN';
+                last;
+            }
+            if ($kst eq 'OK' && $kcreds->{token} ne $creds->{token}) {
+                $creds = $kcreds;
+                $status = 'OK';
+                next;
+            }
+        }
     }
     last if $status ne 'NEEDS_REFRESH' || $renewed || !renewal_allowed($now);
     $renewed = 1;
@@ -327,6 +370,7 @@ while (1) {
 }
 
 fail_msg(status_to_error($status)) if $status ne 'OK';
+clear_renewal_failure();
 
 my $doc = decode_json_safe($body);
 fail_msg(status_to_error('UNEXPECTED')) unless ref($doc) eq 'HASH';
