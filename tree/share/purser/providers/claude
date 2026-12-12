@@ -1,0 +1,359 @@
+#!/usr/bin/perl
+# platform: macOS-only -- reads Claude Code credentials and queries Anthropic usage via 10.9's curl and perl 5.16
+# spec: Purser Provider Protocol v1 (Mavergreen/purser DESIGN.md)
+use strict;
+use warnings;
+use B ();
+use Cwd ();
+use Fcntl ();
+use File::Basename ();
+use File::Path ();
+use IPC::Open3 ();
+use JSON::PP ();
+use POSIX ();
+use Symbol ();
+use Time::HiRes ();
+
+my $PROVIDER_NAME = 'Claude';
+my $API_URL = $ENV{PURSER_CLAUDE_URL} || 'https://api.anthropic.com/api/oauth/usage';
+my $CURL = $ENV{PURSER_CLAUDE_CURL} || '/usr/bin/curl';
+my $SECURITY = $ENV{PURSER_CLAUDE_SECURITY} || '/usr/bin/security';
+my $SCRIPT_BIN = $ENV{PURSER_CLAUDE_SCRIPT} || '/usr/bin/script';
+my $VERSION = $ENV{PURSER_VERSION} || '0';
+my $INTERACTIVE = ($ENV{PURSER_INTERACTIVE} || '0') eq '1' ? 1 : 0;
+my $HOME = $ENV{HOME} || '';
+my $CACHE_DIR = $ENV{PURSER_CLAUDE_CACHE_DIR} || "$HOME/Library/Caches/dev.mavergreen.purser";
+my $COOLDOWN_FILE = "$CACHE_DIR/claude-renew-fail";
+my $KEYCHAIN_SERVICE = 'Claude Code-credentials';
+
+my $JSON = JSON::PP->new->utf8->canonical(1);
+
+sub emit_and_exit {
+    my ($obj, $rc) = @_;
+    print $JSON->encode($obj), "\n";
+    exit($rc || 0);
+}
+
+sub fail_msg {
+    my ($msg) = @_;
+    emit_and_exit({
+        version => 1,
+        name    => $PROVIDER_NAME,
+        status  => 'error',
+        message => $msg,
+    }, 0);
+}
+
+sub is_json_num {
+    my ($v) = @_;
+    return 0 if !defined($v) || ref($v);
+    my $flags = B::svref_2object(\$v)->FLAGS;
+    return (($flags & (B::SVf_IOK() | B::SVf_NOK())) && !($flags & B::SVf_POK())) ? 1 : 0;
+}
+
+sub is_json_str {
+    my ($v) = @_;
+    return 0 if !defined($v) || ref($v);
+    my $flags = B::svref_2object(\$v)->FLAGS;
+    return ($flags & B::SVf_POK()) ? 1 : 0;
+}
+
+sub clamp_pct {
+    my ($v) = @_;
+    return 0.0 if !defined($v) || $v < 0;
+    return 100.0 if $v > 100;
+    return 0.0 + $v;
+}
+
+sub decode_json_safe {
+    my ($raw) = @_;
+    return undef unless defined($raw) && length($raw);
+    my $doc = eval { $JSON->decode($raw) };
+    return $@ ? undef : $doc;
+}
+
+sub read_file_bytes {
+    my ($path) = @_;
+    open my $fh, '<:raw', $path or return undef;
+    local $/;
+    my $data = <$fh>;
+    close $fh;
+    return $data;
+}
+
+sub credentials_path {
+    my $dir = $ENV{CLAUDE_CONFIG_DIR};
+    return "$dir/.credentials.json" if defined($dir) && length($dir);
+    return "$HOME/.claude/.credentials.json";
+}
+
+sub run_security {
+    my (@args) = @_;
+    my ($in, $out);
+    my $err = Symbol::gensym();
+    my $pid = eval { IPC::Open3::open3($in, $out, $err, $SECURITY, @args) };
+    return (-1, '') if $@ || !$pid;
+    close $in;
+    local $/;
+    my $stdout = <$out>;
+    $stdout = '' unless defined $stdout;
+    my $ignored = <$err>;
+    close $out;
+    close $err;
+    waitpid($pid, 0);
+    my $rc = ($? == -1 || ($? & 127)) ? -1 : ($? >> 8);
+    return ($rc, $stdout);
+}
+
+sub read_credentials {
+    my ($now) = @_;
+    my $raw = read_file_bytes(credentials_path());
+    if (!defined $raw) {
+        my ($rc) = run_security('find-generic-password', '-s', $KEYCHAIN_SERVICE);
+        return ('NOT_SIGNED_IN', undef) if $rc != 0;
+        return ('KEYCHAIN', undef) unless $INTERACTIVE;
+        my ($wrc, $secret) = run_security('find-generic-password', '-s', $KEYCHAIN_SERVICE, '-w');
+        return ('KEYCHAIN', undef) if $wrc != 0 || !length($secret);
+        $secret =~ s/\r?\n\z//;
+        if ($secret !~ /^\s*\{/ && $secret =~ /^(?:[0-9A-Fa-f]{2})+$/) {
+            $secret = pack('H*', $secret);
+        }
+        $raw = $secret;
+    }
+
+    my $doc = decode_json_safe($raw);
+    return ('UNEXPECTED', undef) unless ref($doc) eq 'HASH';
+    my $oauth = $doc->{claudeAiOauth};
+    my $tok = ref($oauth) eq 'HASH' ? $oauth->{accessToken} : undef;
+    return ('NOT_SIGNED_IN', undef) unless defined $tok;
+    return ('UNEXPECTED', undef) unless is_json_str($tok) && length($tok) > 0;
+
+    my $exp = is_json_num($oauth->{expiresAt}) ? int($oauth->{expiresAt} / 1000) : 0;
+    my $rexp = is_json_num($oauth->{refreshTokenExpiresAt}) ? int($oauth->{refreshTokenExpiresAt} / 1000) : 0;
+    my $creds = { token => $tok, expires_at => $exp, refresh_expires_at => $rexp };
+    if ($exp && $exp <= $now) {
+        return ('SIGN_IN_AGAIN', undef) if $rexp && $rexp <= $now;
+        return ('NEEDS_REFRESH', $creds);
+    }
+    return ('OK', $creds);
+}
+
+sub find_claude_cli {
+    if (defined $ENV{PURSER_CLAUDE_BIN} && length($ENV{PURSER_CLAUDE_BIN}) && -x $ENV{PURSER_CLAUDE_BIN}) {
+        return $ENV{PURSER_CLAUDE_BIN};
+    }
+    my $self = Cwd::abs_path($0) || $0;
+    my $tree_bin = File::Basename::dirname($self) . '/../../../bin/claude';
+    return $tree_bin if -x $tree_bin;
+    return '/usr/local/mavergreen/bin/claude' if -x '/usr/local/mavergreen/bin/claude';
+    for my $dir (split /:/, ($ENV{PATH} || '')) {
+        next unless length($dir);
+        $dir =~ s{/+\z}{} unless $dir eq '/';
+        my $cand = "$dir/claude";
+        return $cand if -x $cand;
+    }
+    return undef;
+}
+
+sub renewal_allowed {
+    my ($now) = @_;
+    my @st = stat($COOLDOWN_FILE);
+    return 1 unless @st;
+    return ($now - $st[9] >= 1800) ? 1 : 0;
+}
+
+sub record_renewal_failure {
+    File::Path::make_path($CACHE_DIR) unless -d $CACHE_DIR;
+    if (open my $fh, '>', $COOLDOWN_FILE) {
+        close $fh;
+    }
+}
+
+sub run_claude_renewal {
+    my ($claude) = @_;
+    File::Path::make_path($CACHE_DIR) unless -d $CACHE_DIR;
+    $SIG{PIPE} = 'IGNORE';
+    pipe(my $rfd, my $wfd) or return 0;
+    my $pid = fork();
+    if (!defined $pid) {
+        close $rfd;
+        close $wfd;
+        return 0;
+    }
+    if ($pid == 0) {
+        POSIX::setpgid(0, 0);
+        chdir($CACHE_DIR) or POSIX::_exit(127);
+        POSIX::dup2(fileno($rfd), 0);
+        open my $devnull, '>', '/dev/null';
+        if ($devnull) {
+            POSIX::dup2(fileno($devnull), 1);
+            POSIX::dup2(fileno($devnull), 2);
+        }
+        close $rfd;
+        close $wfd;
+        exec { $SCRIPT_BIN } $SCRIPT_BIN, '-q', '/dev/null', $claude or POSIX::_exit(127);
+    }
+    POSIX::setpgid($pid, $pid);
+    close $rfd;
+    my $flags = fcntl($wfd, Fcntl::F_GETFL(), 0) || 0;
+    fcntl($wfd, Fcntl::F_SETFL(), $flags | Fcntl::O_NONBLOCK());
+
+    my $start = Time::HiRes::time();
+    my $next_send = $start;
+    my $timeout_s = defined($ENV{PURSER_CLAUDE_RENEW_TIMEOUT}) ? (0 + $ENV{PURSER_CLAUDE_RENEW_TIMEOUT}) : 8;
+    my $stdin_line = "/status\r";
+    while (1) {
+        my $r = waitpid($pid, POSIX::WNOHANG());
+        last if $r == $pid || $r < 0;
+        if (Time::HiRes::time() - $start >= $timeout_s) {
+            kill('TERM', -$pid);
+            while (Time::HiRes::time() - $start < $timeout_s + 1.0) {
+                my $rr = waitpid($pid, POSIX::WNOHANG());
+                last if $rr == $pid || $rr < 0;
+                select(undef, undef, undef, 0.05);
+            }
+            kill('KILL', -$pid);
+            waitpid($pid, 0);
+            last;
+        }
+        if (Time::HiRes::time() >= $next_send) {
+            syswrite($wfd, $stdin_line, length($stdin_line));
+            $next_send = Time::HiRes::time() + 0.8;
+        }
+        select(undef, undef, undef, 0.05);
+    }
+    close $wfd;
+    return 1;
+}
+
+sub curl_quote {
+    my ($s) = @_;
+    $s =~ s/\\/\\\\/g;
+    $s =~ s/"/\\"/g;
+    return '"' . $s . '"';
+}
+
+sub fetch_usage_http {
+    my ($token) = @_;
+    my ($in, $out);
+    my $err = Symbol::gensym();
+    my $pid = eval {
+        IPC::Open3::open3(
+            $in, $out, $err,
+            $CURL, '-sS', '--max-time', '30', '-w', "\n%{http_code}", '-K', '-'
+        );
+    };
+    return ('OFFLINE', '') if $@ || !$pid;
+    print {$in} "url = " . curl_quote($API_URL) . "\n";
+    print {$in} "header = " . curl_quote("Authorization: Bearer $token") . "\n";
+    print {$in} "header = \"Accept: application/json\"\n";
+    print {$in} "header = \"anthropic-beta: oauth-2025-04-20\"\n";
+    print {$in} "header = " . curl_quote("User-Agent: Purser/$VERSION") . "\n";
+    close $in;
+    local $/;
+    my $raw = <$out>;
+    $raw = '' unless defined $raw;
+    my $ignored = <$err>;
+    close $out;
+    close $err;
+    waitpid($pid, 0);
+    return ('OFFLINE', '') if $? != 0;
+
+    my ($body, $code) = $raw =~ /^(.*)\n([0-9]{3})\z/s;
+    return ('UNEXPECTED', '') unless defined $code;
+    $code += 0;
+    return ('OK', $body) if $code >= 200 && $code < 300;
+    if ($code == 401 || ($code == 403 && defined decode_json_safe($body))) {
+        return ('NEEDS_REFRESH', '');
+    }
+    return ('UNEXPECTED', '');
+}
+
+sub read_window {
+    my ($w) = @_;
+    return ('OK', undef) unless ref($w) eq 'HASH';
+    my $pct = $w->{utilization};
+    return ('OK', undef) unless defined $pct;
+    return ('ERR', undef) unless is_json_num($pct);
+    my $out = { used_percent => clamp_pct($pct) };
+    if (is_json_str($w->{resets_at}) && length($w->{resets_at})) {
+        $out->{resets_at} = $w->{resets_at};
+    }
+    return ('OK', $out);
+}
+
+sub status_to_error {
+    my ($st) = @_;
+    return 'Not signed in: run "claude" to sign in' if $st eq 'NOT_SIGNED_IN';
+    return 'Signed out or expired: run "claude" to sign in again' if $st eq 'SIGN_IN_AGAIN';
+    return 'Run "claude" to refresh' if $st eq 'NEEDS_REFRESH';
+    return 'Can\'t find "claude" to refresh its login' if $st eq 'NO_CLAUDE';
+    return "Claude's login is in the Keychain; allow access when asked" if $st eq 'KEYCHAIN';
+    return "Couldn't reach Anthropic (offline?)" if $st eq 'OFFLINE';
+    return 'Unexpected response from Anthropic';
+}
+
+my $now = time();
+my ($status, $creds) = read_credentials($now);
+my $renewed = 0;
+my $body = '';
+
+while (1) {
+    if ($status eq 'OK') {
+        ($status, $body) = fetch_usage_http($creds->{token});
+    }
+    last if $status ne 'NEEDS_REFRESH' || $renewed || !renewal_allowed($now);
+    $renewed = 1;
+    my $before = $creds ? $creds->{expires_at} : 0;
+    my $claude = find_claude_cli();
+    if (!defined $claude) {
+        $status = 'NO_CLAUDE';
+        last;
+    }
+    run_claude_renewal($claude);
+    my ($reread, $new_creds) = read_credentials(time());
+    if ($reread ne 'OK' && $reread ne 'NEEDS_REFRESH') {
+        $status = $reread;
+        last;
+    }
+    my $after = $new_creds ? $new_creds->{expires_at} : 0;
+    if ($after > $before) {
+        $creds = $new_creds;
+        $status = $reread;
+        next;
+    }
+    record_renewal_failure();
+    $status = 'NEEDS_REFRESH';
+    last;
+}
+
+fail_msg(status_to_error($status)) if $status ne 'OK';
+
+my $doc = decode_json_safe($body);
+fail_msg(status_to_error('UNEXPECTED')) unless ref($doc) eq 'HASH';
+
+my ($w_ok, $weekly) = read_window($doc->{seven_day});
+my ($f_ok, $five_hr) = read_window($doc->{five_hour});
+fail_msg(status_to_error('UNEXPECTED')) if $w_ok ne 'OK' || $f_ok ne 'OK';
+
+my @windows;
+if ($weekly) {
+    $weekly->{label} = 'Weekly';
+    push @windows, $weekly;
+}
+if ($five_hr) {
+    $five_hr->{label} = '5-hour';
+    push @windows, $five_hr;
+}
+
+my $out = {
+    version => 1,
+    name    => $PROVIDER_NAME,
+    status  => 'ok',
+    windows => \@windows,
+};
+if ($weekly) {
+    $out->{remaining_percent} = clamp_pct(100.0 - $weekly->{used_percent});
+}
+
+emit_and_exit($out, 0);
