@@ -44,7 +44,7 @@ The date comes from the newest own-code commit through shipyard’s `release-ver
 
 ## Trust
 
-- trust: deviates: Bun's bundled roots unverified against the union (QUEUE NEW)
+- trust: deviates: QUEUE 318: Bun's bundled roots unverified against ca-certs' outputs
 
 ## Conformance deviations
 
