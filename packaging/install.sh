@@ -11,9 +11,10 @@
 #          Mavericks Forever's /usr/local/bin/claude and rg; refused, it prints the command and finishes.
 #          With --pkg it instead installs or updates avxemu, recaulk, libcxx22, icu, computer-use-macosx,
 #          agent-command-shims and Claude Code for Mavericks as .pkg products, in that order, each from
-#          its repo's latest release, with sudo. MAVERGREEN_RELEASES overrides the base URL that holds <repo>/releases/latest/download/;
-#          MAVERGREEN_INSTALL_ROOT prefixes /usr/local when reading or removing what is already installed.
-#          With the pkg installed, the default still installs the archive, and says the pkg is there too.
+#          its repo's latest release, with sudo. MAVERGREEN_RELEASES overrides the base URL that holds
+#          <repo>/releases/latest/download/; MAVERGREEN_INSTALL_ROOT prefixes /usr/local when reading or
+#          removing what is already installed. With the pkg installed, the default still installs the
+#          archive, and says the pkg is there too.
 
 note() { printf 'Claude Code for Mavericks: %s\n' "$*"; }
 die() { printf 'Claude Code for Mavericks: ERROR: %s\n' "$*" >&2; exit 1; }

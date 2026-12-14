@@ -53,4 +53,4 @@ rm -rf ~/Library/Caches/dev.mavergreen.claude-code ~/Library/Application\ Suppor
 [ "$(readlink ~/.local/bin/claude)" = /usr/local/mavergreen/bin/claude ] && rm -f ~/.local/bin/claude
 ```
 
-Builds use shipyard’s `x86_64` preset on Linux or macOS; release packaging and portable tests run on Linux, and installed launcher, patching, shell compatibility and computer-use acceptance run in a Mavericks VM.
+Builds use shipyard’s `x86_64` preset on Linux or macOS; release packaging and portable tests run on Linux, and installed launcher, patching, the env file and its PATH tests, and computer-use acceptance run in a Mavericks VM.

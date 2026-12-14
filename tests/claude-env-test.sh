@@ -75,6 +75,18 @@ for S in /bin/zsh /opt/pkg/bin/zsh; do
   h_assert_eq "$SB/sed${NL}$SB/head" "$out" "$S with path_helper and a .zshenv PATH entry: the shims come first (pkg layout)"
   out="$(HOME="$H/home" ZDOTDIR="$H/zd" CLAUDE_ENV_FILE="$SAE" PATH=/usr/bin:/bin "$S" -c '. "$CLAUDE_ENV_FILE"; command -v sed; command -v head')"
   h_assert_eq "$SAB/sed${NL}$SAB/head" "$out" "$S with path_helper and a .zshenv PATH entry: the shims come first (standalone layout, through current)"
+  # spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- path_helper moves an inherited shims entry behind /usr/bin, so ours moves it back to the front
+  out="$(HOME="$H/home" ZDOTDIR="$H/zd" CLAUDE_ENV_FILE="$E" PATH="$SB:/usr/bin:/bin" "$S" -c '. "$CLAUDE_ENV_FILE"; command -v sed; command -v head')"
+  h_assert_eq "$SB/sed${NL}$SB/head" "$out" "$S with path_helper and the shims already inherited on PATH: the shims come first (pkg layout)"
+  out="$(HOME="$H/home" ZDOTDIR="$H/zd" CLAUDE_ENV_FILE="$SAE" PATH="$SAB:/usr/bin:/bin" "$S" -c '. "$CLAUDE_ENV_FILE"; command -v sed; command -v head')"
+  h_assert_eq "$SAB/sed${NL}$SAB/head" "$out" "$S with path_helper and the shims already inherited on PATH: the shims come first (standalone layout, through current)"
+done
+for sh in $shells; do
+  p="$(cd "$H/work" && HOME="$H/home" CLAUDE_ENV_FILE="$E" PATH="/usr/bin:$SB:/bin:$SB" "$sh" -c '. "$CLAUDE_ENV_FILE"; . "$CLAUDE_ENV_FILE"; printf %s "$PATH"' 2>&1)"
+  case "$p" in "$SB:"*) n=yes ;; *) n=no ;; esac
+  h_assert_eq "yes" "$n" "[$sh] an inherited shims entry, even twice, moves to the front: $p"
+  case ":${p#"$SB:"}:" in *":$SB:"*) n=yes ;; *) n=no ;; esac
+  h_assert_eq "no" "$n" "[$sh] an inherited shims entry, even twice, ends up on PATH once: $p"
 done
 
 U="$H/my env/u.sh"
