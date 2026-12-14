@@ -9,9 +9,9 @@
 #          ~/.local/bin/claude at current's launcher. The older release is removed; state/ and cache/ are
 #          left alone. The archive bundles what Claude Code requires. Its one use of sudo is to remove
 #          Mavericks Forever's /usr/local/bin/claude and rg; refused, it prints the command and finishes.
-#          With --pkg it instead installs or updates avxemu, recaulk, libcxx22, icu, computer-use-macosx, agent-command-shims and
-#          Claude Code for Mavericks as .pkg products, in that order, each from its repo's latest release,
-#          with sudo. MAVERGREEN_RELEASES overrides the base URL that holds <repo>/releases/latest/download/;
+#          With --pkg it instead installs or updates avxemu, recaulk, libcxx22, icu, computer-use-macosx,
+#          agent-command-shims and Claude Code for Mavericks as .pkg products, in that order, each from
+#          its repo's latest release, with sudo. MAVERGREEN_RELEASES overrides the base URL that holds <repo>/releases/latest/download/;
 #          MAVERGREEN_INSTALL_ROOT prefixes /usr/local when reading or removing what is already installed.
 #          With the pkg installed, the default still installs the archive, and says the pkg is there too.
 

@@ -1,1 +1,1 @@
-Claude Code's GNU-style shell commands now come from the Agent Command Shims product, which the installer requires and the standalone archive bundles.
+Claude Code's GNU-style shell commands now come from a separate shared product, which the installer requires and the standalone archive bundles.
