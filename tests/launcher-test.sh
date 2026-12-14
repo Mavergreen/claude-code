@@ -140,14 +140,14 @@ h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$OURS
 " "a user env file at a path like a tree's is replaced by ours"
 h_assert_contains "$out" "env:MAVERGREEN_USER_CLAUDE_ENV_FILE=$UL
 " "a user env file at a path like a tree's, with no tree's lib.sh beside it, is saved for ours to chain to"
-# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- a tree's own env file is known by the lib.sh beside it, not by shell-bin
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- a tree's own env file is known by the lib.sh beside it
 BT="$H/bare tree"
 mkdir -p "$BT/share/claude-code" "$BT/libexec/claude-code"
 cp "$OURS" "$BT/share/claude-code/claude-env.sh"
 cp "$TREE/libexec/claude-code/lib.sh" "$BT/libexec/claude-code/lib.sh"
 out="$(CLAUDE_ENV_FILE="$BT/share/claude-code/claude-env.sh" MAVERGREEN_USER_CLAUDE_ENV_FILE="$H/my env" run x)"
 h_assert_contains "$out" "env:MAVERGREEN_USER_CLAUDE_ENV_FILE=$H/my env
-" "a tree with lib.sh and no shell-bin is a tree: its env file is not saved as the user's"
+" "a tree with lib.sh and nothing else is a tree: its env file is not saved as the user's"
 
 pathof() { printf '%s' "${1##*env:PATH=}"; }
 P0="$PATH"

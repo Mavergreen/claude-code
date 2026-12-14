@@ -64,6 +64,7 @@ rm -f "$H/drydock-refuses"
 rm -rf "$CC_CACHE"
 : > "$H/drydock.log"
 printf '3\n' > "$H/drydock-slow"
+rm -f "$H/setsid.calls"
 t0=$(now)
 out="$("$P"; echo "rc=$?")"
 t1=$(now)

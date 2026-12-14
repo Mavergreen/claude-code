@@ -77,7 +77,6 @@ for S in /bin/zsh /opt/pkg/bin/zsh; do
   h_assert_eq "$SAB/sed${NL}$SAB/head" "$out" "$S with path_helper and a .zshenv PATH entry: the shims come first (standalone layout, through current)"
 done
 
-
 U="$H/my env/u.sh"
 printf 'CC_T=user\necho sourced >> "$(dirname "$MAVERGREEN_USER_CLAUDE_ENV_FILE")/count"\n' > "$U"
 CT="$H/chain tree"

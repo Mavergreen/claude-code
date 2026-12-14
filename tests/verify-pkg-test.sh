@@ -8,7 +8,7 @@ VP="$H_REPO/packaging/verify-pkg.sh"
 mk() {
   r="$H/$1"
   t="$r/usr/local/mavergreen/claude-code"
-  mkdir -p "$t/bin" "$t/libexec/mavergreen" "$t/libexec/claude-code/shell-bin" "$t/share/claude-code" "$t/share/purser/providers" "$r/Library/Application Support/Mavergreen/claude-code-updater.app"
+  mkdir -p "$t/bin" "$t/libexec/mavergreen" "$t/libexec/claude-code" "$t/share/claude-code" "$t/share/purser/providers" "$r/Library/Application Support/Mavergreen/claude-code-updater.app"
   printf '#!/bin/sh\n' > "$t/bin/claude"; chmod +x "$t/bin/claude"
   printf '#!/bin/sh\n' > "$t/share/purser/providers/claude"; chmod +x "$t/share/purser/providers/claude"
   printf 'drydock\n' > "$t/libexec/drydock-macho-rewrite"
@@ -17,9 +17,7 @@ mk() {
   cat "$t/share/claude-code/recipe" "$t/libexec/drydock-macho-rewrite" | shasum -a 256 | cut -d' ' -f1 > "$t/share/claude-code/recipe-id"
   : > "$t/share/claude-code/requires"; : > "$t/share/claude-code/settings.json"; : > "$t/share/claude-code/mcp-config.json"
   : > "$t/share/claude-code/claude-env.sh"
-  for _f in mktemp timeout env setsid base64 cat date head paste readlink realpath sed sort tac uniq xargs; do printf '#!/bin/sh\n' > "$t/libexec/claude-code/shell-bin/$_f"; chmod +x "$t/libexec/claude-code/shell-bin/$_f"; done
   printf '#!/bin/sh\n' > "$t/libexec/claude-code/prepare"; chmod +x "$t/libexec/claude-code/prepare"
-  : > "$t/libexec/claude-code/canonical.pl"
   mkdir -p "$t/libexec/claude-code/claude-bin"; printf '#!/bin/sh\n' > "$t/libexec/claude-code/claude-bin/security"; chmod +x "$t/libexec/claude-code/claude-bin/security"
   printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.mavergreen.claude-code-updater</string><key>CFBundleVersion</key><string>1</string></dict></plist>' \
     > "$r/Library/Application Support/Mavergreen/claude-code-updater.app/Info.plist"
@@ -37,20 +35,10 @@ mk noenvfile; rm "$H/noenvfile/usr/local/mavergreen/claude-code/share/claude-cod
 rc=0; out="$(sh "$VP" "$H/noenvfile.pkg" "$H/dd" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a payload without claude-env.sh fails"
 h_assert_contains "$out" "share/claude-code/claude-env.sh" "the failure names the env file"
-for f in mktemp timeout env setsid base64 cat date head paste readlink realpath sed sort tac uniq xargs; do
-  mk "no$f"; rm "$H/no$f/usr/local/mavergreen/claude-code/libexec/claude-code/shell-bin/$f"; build "no$f"
-  rc=0; out="$(sh "$VP" "$H/no$f.pkg" "$H/dd" 2>&1)" || rc=$?
-  h_assert_eq "1" "$rc" "a payload without shell-bin/$f fails"
-  h_assert_contains "$out" "libexec/claude-code/shell-bin/$f" "the failure names shell-bin/$f"
-done
 mk nosecurity; rm "$H/nosecurity/usr/local/mavergreen/claude-code/libexec/claude-code/claude-bin/security"; build nosecurity
 rc=0; out="$(sh "$VP" "$H/nosecurity.pkg" "$H/dd" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a payload without claude-bin/security fails"
 h_assert_contains "$out" "libexec/claude-code/claude-bin/security" "the failure names claude-bin/security"
-mk nocanonical; rm "$H/nocanonical/usr/local/mavergreen/claude-code/libexec/claude-code/canonical.pl"; build nocanonical
-rc=0; out="$(sh "$VP" "$H/nocanonical.pkg" "$H/dd" 2>&1)" || rc=$?
-h_assert_eq "1" "$rc" "a payload without libexec/claude-code/canonical.pl fails"
-h_assert_contains "$out" "libexec/claude-code/canonical.pl" "the failure names canonical.pl"
 mk noprepare; rm "$H/noprepare/usr/local/mavergreen/claude-code/libexec/claude-code/prepare"; build noprepare
 rc=0; out="$(sh "$VP" "$H/noprepare.pkg" "$H/dd" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a payload without libexec/claude-code/prepare fails"
@@ -59,10 +47,6 @@ mk noxprepare; chmod -x "$H/noxprepare/usr/local/mavergreen/claude-code/libexec/
 rc=0; out="$(sh "$VP" "$H/noxprepare.pkg" "$H/dd" 2>&1)" || rc=$?
 h_assert_eq "1" "$rc" "a payload whose prepare is not executable fails"
 h_assert_contains "$out" "prepare is not executable" "the failure says prepare is not executable"
-mk noxenv; chmod -x "$H/noxenv/usr/local/mavergreen/claude-code/libexec/claude-code/shell-bin/env"; build noxenv
-rc=0; out="$(sh "$VP" "$H/noxenv.pkg" "$H/dd" 2>&1)" || rc=$?
-h_assert_eq "1" "$rc" "a payload whose shell-bin/env is not executable fails"
-h_assert_contains "$out" "shell-bin/env is not executable" "the failure says so"
 # spec: the archive bundles its requirements under deps/; the pkg requires their products instead
 mk withdeps; mkdir -p "$H/withdeps/usr/local/mavergreen/claude-code/deps/icu/lib"; : > "$H/withdeps/usr/local/mavergreen/claude-code/deps/icu/lib/libicucore.dylib"; build withdeps
 rc=0; out="$(sh "$VP" "$H/withdeps.pkg" "$H/dd" 2>&1)" || rc=$?

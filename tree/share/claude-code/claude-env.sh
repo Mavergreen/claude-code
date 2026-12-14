@@ -3,7 +3,7 @@
 
 # spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- the shims are the tree's deps/agent-command-shims/bin if it bundles them, else the installed agent-command-shims beside the tree
 __cc_t="${CLAUDE_ENV_FILE%/share/claude-code/claude-env.sh}"
-if [ -d "$__cc_t/deps/agent-command-shims/bin" ]; then __cc_bin="$__cc_t/deps/agent-command-shims/bin"; else __cc_bin="${__cc_t%/*}/agent-command-shims/bin"; fi
+if [ -d "$__cc_t/deps/agent-command-shims" ]; then __cc_bin="$__cc_t/deps/agent-command-shims/bin"; else __cc_bin="${__cc_t%/*}/agent-command-shims/bin"; fi
 case ":${PATH-}:" in
   *":$__cc_bin:"*) ;;
   *) PATH="$__cc_bin${PATH:+:$PATH}"; export PATH ;;
