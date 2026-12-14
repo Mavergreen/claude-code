@@ -15,8 +15,9 @@ This product is **its own upstream**: nothing external releases it.
 | libcxx22, the libc++ runtime | `components/libcxx22/version`, a `Mavergreen/clang-22` release tag | ✅ github-releases manager tracks `Mavergreen/clang-22` | a bump repackages the archive |
 | icu, the ICU libraries | `components/icu/version`, a release tag `<major>.<minor>-mavericks.N` | ✅ github-releases manager tracks `Mavergreen/icu` | a bump repackages the archive |
 | computer-use-macosx, the MCP server | `components/computer-use-macosx/version`, a release tag `YYYYMMDD.N` | ✅ github-releases manager tracks `Mavergreen/computer-use-macosx` | a bump repackages the archive |
+| agent-command-shims, the GNU-style shell commands | `components/agent-command-shims/version`, a release tag `YYYYMMDD.N` | ✅ github-releases manager tracks `Mavergreen/agent-command-shims` | a bump repackages the archive |
 
-Bundled, so ingredients: avxemu, recaulk, libcxx22, icu and computer-use-macosx are still required at install time
+Bundled, so ingredients: avxemu, recaulk, libcxx22, icu, computer-use-macosx and agent-command-shims are still required at install time
 (`--requires`), and the standalone archive also bundles each one's own macOS standalone archive,
 `SHORT-VERSION-macos-x86_64.tar.gz`, unpacked under `deps/SHORT`, as `packaging/claude-code.standalone-bundled`
 lists. The pkg does not ship them. Each is fetched with shipyard's
@@ -39,6 +40,7 @@ The date comes from the newest own-code commit through shipyard’s `release-ver
 - libcxx22: components/libcxx22/version
 - icu: components/icu/version
 - computer-use-macosx: components/computer-use-macosx/version
+- agent-command-shims: components/agent-command-shims/version
 
 ## Trust
 

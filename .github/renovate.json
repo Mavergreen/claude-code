@@ -54,6 +54,15 @@
       "depNameTemplate": "Mavergreen/computer-use-macosx",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The agent-command-shims pin: a Mavergreen/agent-command-shims release tag, bare, YYYYMMDD.N. The standalone archive bundles its macOS standalone archive under deps/agent-command-shims.",
+      "managerFilePatterns": ["/^components/agent-command-shims/version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
+      "depNameTemplate": "Mavergreen/agent-command-shims",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
     }
   ]
 }
