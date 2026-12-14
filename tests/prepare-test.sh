@@ -70,6 +70,7 @@ t1=$(now)
 h_assert_eq "rc=0" "$out" "prepare returns 0 and prints nothing when it detaches"
 h_assert_eq "0" "$("$PERL" -e "print(($t1 - $t0) > 2 ? 1 : 0)")" "prepare returns before the patch finishes, holding none of its caller's output open"
 h_assert_eq "no" "$(built 2.1.290)" "the patch is still running"
+h_assert_eq "-f /usr/bin/nice -n 10 $P --now" "$(cat "$H/setsid.calls" 2>/dev/null)" "prepare detaches through the shims' setsid -f"
 i=0
 while [ "$(built 2.1.290)" = no ] && [ "$i" -lt 15 ]; do /bin/sleep 1; i=$((i+1)); done
 h_assert_eq "yes" "$(built 2.1.290)" "the detached prepare finishes the patch"

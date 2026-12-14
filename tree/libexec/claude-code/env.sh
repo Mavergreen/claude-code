@@ -29,7 +29,7 @@ cc_setup_env() {
   if [ -f "$_cc_ours" ] && [ -r "$_cc_ours" ]; then
     _cc_uf="${CLAUDE_ENV_FILE-}"
     case "$_cc_uf" in
-      */share/claude-code/claude-env.sh) [ ! -x "${_cc_uf%/share/claude-code/claude-env.sh}/libexec/claude-code/shell-bin/env" ] || _cc_uf="" ;;
+      */share/claude-code/claude-env.sh) [ ! -f "${_cc_uf%/share/claude-code/claude-env.sh}/libexec/claude-code/lib.sh" ] || _cc_uf="" ;;
     esac
     case "$_cc_uf" in
       '') ;;

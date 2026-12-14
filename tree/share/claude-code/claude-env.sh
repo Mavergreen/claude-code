@@ -1,12 +1,14 @@
 #!/bin/sh
 # platform: macOS-only -- sourced through CLAUDE_ENV_FILE before every Bash-tool command, by zsh 5.0.2 or bash 3.2 on Mac OS X 10.9
 
-__cc_bin="${CLAUDE_ENV_FILE%/share/claude-code/claude-env.sh}/libexec/claude-code/shell-bin"
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- the shims are the tree's deps/agent-command-shims/bin if it bundles them, else the installed agent-command-shims beside the tree
+__cc_t="${CLAUDE_ENV_FILE%/share/claude-code/claude-env.sh}"
+if [ -d "$__cc_t/deps/agent-command-shims/bin" ]; then __cc_bin="$__cc_t/deps/agent-command-shims/bin"; else __cc_bin="${__cc_t%/*}/agent-command-shims/bin"; fi
 case ":${PATH-}:" in
   *":$__cc_bin:"*) ;;
   *) PATH="$__cc_bin${PATH:+:$PATH}"; export PATH ;;
 esac
-unset __cc_bin
+unset __cc_bin __cc_t
 
 unalias cd pushd 2>/dev/null || :
 __cc_cd_guard() {

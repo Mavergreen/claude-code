@@ -35,6 +35,27 @@ h_setup() {
   : > "$_h_mg/computer-use-macosx/mavergreen.plist"
   printf '#!/bin/sh\n' > "$_h_mg/computer-use-macosx/bin/computer-use-macosx"
   chmod +x "$_h_mg/computer-use-macosx/bin/computer-use-macosx"
+  # spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- stand-ins for the installed Agent Command Shims, so no test needs the network; setsid logs each call to $H/setsid.calls
+  _h_ac="$_h_mg/agent-command-shims"
+  mkdir -p "$_h_ac/bin"
+  : > "$_h_ac/mavergreen.plist"
+  for _h_c in sed head; do
+    printf '#!/bin/sh\nexec /usr/bin/%s "$@"\n' "$_h_c" > "$_h_ac/bin/$_h_c"
+  done
+  cat > "$_h_ac/bin/setsid" <<'SETSID'
+#!/usr/bin/perl
+use POSIX ();
+if (defined $ENV{H} && open(my $l, '>>', "$ENV{H}/setsid.calls")) { print $l "@ARGV\n"; close $l }
+if (@ARGV && $ARGV[0] eq '-f') {
+  shift @ARGV;
+  my $p = fork;
+  defined $p or die "setsid: fork: $!\n";
+  exit 0 if $p;
+}
+POSIX::setsid();
+exec { $ARGV[0] } @ARGV or die "setsid: $ARGV[0]: $!\n";
+SETSID
+  chmod +x "$_h_ac/bin/sed" "$_h_ac/bin/head" "$_h_ac/bin/setsid"
   cat > "$H/bin/sysctl" <<'SYS'
 #!/bin/sh
 case "$*" in

@@ -5,52 +5,11 @@ set -eu
 h_setup
 TREE="$H/root/usr/local/mavergreen/claude-code"
 E="$TREE/share/claude-code/claude-env.sh"
-SB="$TREE/libexec/claude-code/shell-bin"
+SB="$H/root/usr/local/mavergreen/agent-command-shims/bin"
 NL='
 '
 mkdir -p "$H/work" "$H/tmp" "$H/my env"
 h_assert_ok test -f "$E"
-for f in mktemp timeout env setsid base64 cat date head paste readlink realpath sed sort tac uniq xargs; do h_assert_ok test -x "$SB/$f"; done
-
-_probe="$(TMPDIR="$H/tmp/" /usr/bin/mktemp -t probe)"
-REFDIR="$(cd "$(dirname "$_probe")" && pwd -P)"
-rm -f "$_probe"
-under_tmp() {
-  case "$1" in /*) ;; *) echo no; return ;; esac
-  _ud="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || _ud=
-  if [ "$_ud" = "$REFDIR" ]; then echo yes; else echo no; fi
-}
-M="$SB/mktemp"
-for args in "-d" "" "-q" "-dq" "-d -q" "-u"; do
-  rc=0
-  # shellcheck disable=SC2086
-  out="$(TMPDIR="$H/tmp/" "$M" $args 2>&1)" || rc=$?
-  h_assert_eq "0" "$rc" "mktemp ${args:-(no args)} succeeds with no template"
-  h_assert_eq "yes" "$(under_tmp "$out")" "mktemp ${args:-(no args)} gives a path in the directory the host mktemp -t picks: $out"
-  case "$(basename "$out")" in tmp.*) n=yes ;; *) n=no ;; esac
-  h_assert_eq "yes" "$n" "mktemp ${args:-(no args)} names it tmp.*, as modern macOS does: $out"
-done
-out="$(TMPDIR="$H/tmp/" "$M" -d)"
-h_assert_ok test -d "$out"
-out="$(TMPDIR="$H/tmp/" "$M")"
-h_assert_ok test -f "$out"
-rc=0; out="$(env -i PATH=/usr/bin:/bin "$M" -d 2>&1)" || rc=$?
-h_assert_eq "0" "$rc" "mktemp -d with TMPDIR unset succeeds"
-case "$out" in /*/tmp.*) n=yes ;; *) n=no ;; esac
-h_assert_eq "yes" "$n" "mktemp -d with TMPDIR unset names an absolute tmp.* path: $out"
-h_assert_ok test -d "$out"
-[ ! -d "$out" ] || rmdir "$out"
-out="$("$M" -d "$H/tmp/explicit.XXXXXX")"
-case "$out" in "$H/tmp/explicit."*) n=yes ;; *) n=no ;; esac
-h_assert_eq "yes" "$n" "an explicit template is passed through: $out"
-out="$(TMPDIR="$H/tmp/" "$M" -t mine)"
-case "$(basename "$out")" in mine.*) n=yes ;; *) n=no ;; esac
-h_assert_eq "yes" "$n" "-t prefix is passed through: $out"
-out="$(TMPDIR="$H/tmp/" "$M" -dt mine)"
-h_assert_ok test -d "$out"
-case "$(basename "$out")" in mine.*) n=yes ;; *) n=no ;; esac
-h_assert_eq "yes" "$n" "-dt prefix is passed through: $out"
-h_assert_fails sh -c '"$@" 2>/dev/null' sh "$M" -d "$H/tmp/nonexistent-parent/x.XXXXXX"
 
 refusal() {
   case "$1" in
@@ -83,7 +42,7 @@ for sh in $shells; do
   h_assert_eq "$H/home" "$(run "$sh" 'cd "$HOME" && pwd')" "[$sh] cd to a real directory works"
   h_assert_eq "$H/work" "$(run "$sh" 'cd "$HOME" && cd - >/dev/null && pwd')" "[$sh] cd - works"
   h_assert_eq "$H/home" "$(run "$sh" 'pushd "$HOME" >/dev/null && pwd')" "[$sh] pushd to a real directory works"
-  for f in mktemp timeout env setsid base64 cat date head paste readlink realpath sed sort tac uniq xargs; do
+  for f in sed head setsid; do
     h_assert_eq "$SB/$f" "$(run "$sh" "command -v $f")" "[$sh] $f resolves to the shim"
   done
   p="$(run "$sh" '. "$CLAUDE_ENV_FILE"; printf %s "$PATH"')"
@@ -91,80 +50,33 @@ for sh in $shells; do
   h_assert_eq "yes" "$n" "[$sh] the shims go first on PATH: $p"
   case ":${p#"$SB:"}:" in *":$SB:"*) n=yes ;; *) n=no ;; esac
   h_assert_eq "no" "$n" "[$sh] the shims go on PATH once: $p"
-  out="$(run "$sh" 'T=$(mktemp -d); cd "$T" && pwd')" || : # portability-ok: the mktemp under test is the shim, which supplies the template
-  h_assert_eq "yes" "$(under_tmp "$out")" "[$sh] a bare mktemp -d, then cd into it, lands in a fresh temp dir: $out"
 done
 
-GENV=/opt/pkg/bin/genv
-envrun() {
-  _rc=0
-  # shellcheck disable=SC2086
-  _out="$(A=a B=b /usr/bin/env ${ENVX-} "$@" 2>&1)" || _rc=$?
-}
-envcase() {
-  _want=$1 _wrc=$2 _label=$3; shift 3
-  envrun "$SB/env" "$@"
-  h_assert_eq "$_want" "$_out" "env shim: $_label"
-  h_assert_eq "$_wrc" "$_rc" "env shim: $_label exits $_wrc"
-  if [ -x "$GENV" ]; then
-    envrun "$GENV" "$@"
-    h_assert_eq "$_want" "$_out" "GNU env oracle: $_label"
-    h_assert_eq "$_wrc" "$_rc" "GNU env oracle: $_label exits $_wrc"
-  fi
-}
-envcase unset 0 "-u A" -u A sh -c 'echo ${A-unset}'
-envcase unset 0 "-uA" -uA sh -c 'echo ${A-unset}'
-envcase unset 0 "--unset=A" --unset=A sh -c 'echo ${A-unset}'
-envcase unset 0 "--unset A" --unset A sh -c 'echo ${A-unset}'
-envcase "unset unset" 0 "-u A -u B" -u A -u B sh -c 'echo ${A-unset} ${B-unset}'
-envcase "unset b" 0 "-u A leaves B" -u A sh -c 'echo ${A-unset} ${B-unset}'
-envcase "" 0 "-u NOPE" -u NOPE true
-envcase unset1 0 "-u A -i B=1" -u A -i B=1 sh -c 'echo ${A-unset}$B'
-envcase unset1 0 "-i -u A B=1" -i -u A B=1 sh -c 'echo ${A-unset}$B'
-envcase unset1 0 "-u A B=1" -u A B=1 sh -c 'echo ${A-unset}$B'
-envcase "" 0 "--" -- true
-envcase a 0 "-- then a utility" -- sh -c 'echo ${A-unset}'
-envcase "" 3 "the utility's status" -u A sh -c 'exit 3'
-envcase unset 0 "-i -u __cc_i still clears the environment" -i -u __cc_i sh -c 'echo ${A-unset}'
-envcase "unset unset" 0 "the shim's own state never reaches the command" -u A sh -c 'echo ${__cc_i-unset} ${__cc_u-unset}'
-ENVX="__cc_i=1 __cc_u=2"
-envcase "1 2" 0 "inherited __cc_i and __cc_u pass through" sh -c 'echo ${__cc_i-unset} ${__cc_u-unset}'
-envcase "1 2 unset" 0 "inherited __cc_i and __cc_u pass through -u A" -u A sh -c 'echo ${__cc_i-unset} ${__cc_u-unset} ${A-unset}'
-envcase "unset 2 a" 0 "-u __cc_i unsets only that" -u __cc_i sh -c 'echo ${__cc_i-unset} ${__cc_u-unset} ${A-unset}'
-ENVX="UID=5"
-envcase "" 1 "-u UID unsets UID quietly" -u UID printenv UID
-ENVX=""
-envcase "" 1 "-u UID with no UID in the environment is quiet" -u UID printenv UID
-ENVX="a.b=1 1z=2"
-envcase "" 1 "-u a.b unsets a name sh cannot" -u a.b printenv a.b
-envcase "2" 0 "-u a.b leaves 1z" -u a.b printenv 1z
-envcase "" 1 "-u 1z unsets a name sh cannot" -u 1z printenv 1z
-ENVX=""
-for impl in "$SB/env" "$GENV"; do
-  [ -x "$impl" ] || continue
-  h_assert_eq "x${NL}Q=z${NL}|1" "$(/usr/bin/env "M=x${NL}Q=z" a.b=1 "$impl" -u a.b printenv M; /usr/bin/env "M=x${NL}Q=z" a.b=1 "$impl" -u a.b printenv Q || echo "|$?")" "$impl -u a.b keeps a multi-line value whole"
-  for bad in "" "a=b"; do
-    envrun "$impl" -u "$bad" true
-    h_assert_eq "125" "$_rc" "$impl -u '$bad' fails as GNU env does"
-    h_assert_contains "$_out" "cannot unset" "$impl -u '$bad' says it cannot unset"
-  done
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- a pkg whose shims are missing still prepends their directory; the launcher's start check refuses first
+NP="$H/no shims/claude-code"
+mkdir -p "$H/no shims"
+cp -R "$TREE" "$NP"
+p="$(srun /bin/sh "$NP/share/claude-code/claude-env.sh" '. "$CLAUDE_ENV_FILE"; printf %s "$PATH"')"
+h_assert_eq "$H/no shims/agent-command-shims/bin:/usr/bin:/bin" "$p" "a pkg tree without its shims still puts their directory first"
+
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- path_helper and a .zshenv PATH entry must not put 10.9's sed and head ahead of the shims
+SA="$H/sa"
+mkdir -p "$SA/claude-code-X/share/claude-code" "$SA/claude-code-X/deps/agent-command-shims/bin"
+cp "$E" "$SA/claude-code-X/share/claude-code/"
+cp "$SB/sed" "$SB/head" "$SA/claude-code-X/deps/agent-command-shims/bin/"
+ln -s claude-code-X "$SA/current"
+SAE="$SA/current/share/claude-code/claude-env.sh"
+SAB="$SA/current/deps/agent-command-shims/bin"
+mkdir -p "$H/zd" "$H/dot"
+printf 'PATH="%s:$PATH"\n' "$H/dot" > "$H/zd/.zshenv"
+for S in /bin/zsh /opt/pkg/bin/zsh; do
+  [ -x "$S" ] || continue
+  out="$(HOME="$H/home" ZDOTDIR="$H/zd" CLAUDE_ENV_FILE="$E" PATH=/usr/bin:/bin "$S" -c '. "$CLAUDE_ENV_FILE"; command -v sed; command -v head')"
+  h_assert_eq "$SB/sed${NL}$SB/head" "$out" "$S with path_helper and a .zshenv PATH entry: the shims come first (pkg layout)"
+  out="$(HOME="$H/home" ZDOTDIR="$H/zd" CLAUDE_ENV_FILE="$SAE" PATH=/usr/bin:/bin "$S" -c '. "$CLAUDE_ENV_FILE"; command -v sed; command -v head')"
+  h_assert_eq "$SAB/sed${NL}$SAB/head" "$out" "$S with path_helper and a .zshenv PATH entry: the shims come first (standalone layout, through current)"
 done
-ENVX="OLDPWD=/x PWD=/y _=/z"
-for v in OLDPWD:/x PWD:/y _:/z; do
-  envcase "${v#*:}" 0 "${v%%:*} passes through as it came" printenv "${v%%:*}"
-  envcase "${v#*:}" 0 "${v%%:*} passes through -u A as it came" -u A printenv "${v%%:*}"
-done
-ENVX=""
-for impl in "$SB/env" "$GENV"; do
-  [ -x "$impl" ] || continue
-  envrun "$impl" -u A
-  h_assert_eq "0" "$_rc" "$impl -u A with no utility exits 0"
-  case "$NL$_out" in *"${NL}A="*) n=yes ;; *) n=no ;; esac
-  h_assert_eq "no" "$n" "$impl -u A with no utility prints the environment without A"
-  case "$NL$_out" in *"${NL}B=b$NL"*) n=yes ;; *) n=no ;; esac
-  h_assert_eq "yes" "$n" "$impl -u A with no utility prints B"
-  h_assert_contains "$NL$_out" "${NL}HOME=" "$impl -u A with no utility prints HOME"
-done
+
 
 U="$H/my env/u.sh"
 printf 'CC_T=user\necho sourced >> "$(dirname "$MAVERGREEN_USER_CLAUDE_ENV_FILE")/count"\n' > "$U"
@@ -226,105 +138,6 @@ out="$(
 )"
 h_assert_eq "$U|user" "$out" "a relative user env file still chains after the Bash tool's cwd moves"
 
-PERL=/usr/bin/perl
-now() { "$PERL" -MTime::HiRes=time -e 'printf "%.2f\n", time'; }
-expect() {
-  _impl=$1 _bin=$2 _want=$3 _max=$4; shift 4
-  _t0=$(now); _rc=$(sh -c '"$@" >/dev/null 2>&1; echo $?' sh "$_bin" "$@" 2>/dev/null); _t1=$(now)
-  _slow=$("$PERL" -e "print(($_t1 - $_t0) > $_max ? 1 : 0)")
-  h_assert_eq "$_want" "$_rc" "[timeout:$_impl] $* exits $_want, as GNU timeout(1) does"
-  h_assert_eq "0" "$_slow" "[timeout:$_impl] $* finishes within ${_max}s"
-}
-TO="$SB/timeout"
-GTO=""
-for g in /opt/pkg/bin/gtimeout /opt/pkg/gnu/bin/timeout /opt/local/bin/gtimeout /usr/local/bin/gtimeout; do
-  if [ -x "$g" ]; then GTO="$g"; break; fi
-done
-h_assert_eq "# platform: macOS-only -- GNU timeout for Mac OS X 10.9, which has none, in its perl 5.16" "$(sed -n 2p "$TO")" "timeout declares its platform"
-timeout_impls="shim gnu-oracle"
-if [ ! -x "$PERL" ]; then
-  echo "claude-env-test: skipping the timeout checks: no $PERL to run the shim or time it" >&2
-  timeout_impls=""
-fi
-for impl in $timeout_impls; do
-  case "$impl" in shim) bin="$TO" ;; *) bin="$GTO" ;; esac
-  [ -n "$bin" ] || continue
-  expect "$impl" "$bin" 0   15 30 true
-  expect "$impl" "$bin" 3   15 30 sh -c 'exit 3'
-  expect "$impl" "$bin" 124 15 1 sleep 30
-  expect "$impl" "$bin" 124 15 0.5 sleep 30
-  n=1; [ "$impl" != shim ] || n=30
-  i=0
-  while [ "$i" -lt "$n" ]; do expect "$impl" "$bin" 124 2 0.000001 sleep 5; i=$((i+1)); done
-  expect "$impl" "$bin" 0   15 1m true
-  expect "$impl" "$bin" 137 15 -s KILL 1 sleep 30
-  expect "$impl" "$bin" 143 15 --preserve-status 1 sleep 30
-  expect "$impl" "$bin" 137 15 -k 1 1 sh -c 'trap "" TERM; sleep 30'
-  expect "$impl" "$bin" 127 15 30 /nonexistent/command
-  expect "$impl" "$bin" 126 15 30 /etc/passwd
-  expect "$impl" "$bin" 125 15 bogus true
-  rm -f "$H/gc.pid"
-  "$bin" 1 sh -c 'sleep 30 & echo $! > "$1"; wait' sh "$H/gc.pid" >/dev/null 2>&1 || :
-  h_assert_ok test -s "$H/gc.pid"
-  gc="$(cat "$H/gc.pid" 2>/dev/null || :)"
-  alive=no
-  if [ -n "$gc" ]; then
-    i=0
-    while kill -0 "$gc" 2>/dev/null && [ "$i" -lt 10 ]; do /bin/sleep 1; i=$((i+1)); done
-    if kill -0 "$gc" 2>/dev/null; then alive=yes; kill "$gc" 2>/dev/null || :; fi
-  fi
-  h_assert_eq "no" "$alive" "[timeout:$impl] the command's whole process group is signalled"
-  h_assert_eq "" "$("$bin" 5 true 2>&1)" "[timeout:$impl] a run that succeeds prints nothing of its own"
-  h_assert_eq "" "$("$bin" 1 sleep 5 2>&1 || :)" "[timeout:$impl] a run that times out prints nothing of its own"
-done
-
-SS="$SB/setsid"
-h_assert_eq "# platform: macOS-only -- util-linux setsid for Mac OS X 10.9, which has none, in its perl 5.16" "$(sed -n 2p "$SS")" "setsid declares its platform"
-if [ -x "$PERL" ]; then
-  sid_of_self='printf "%s %s %s\n" "$$" "$(/usr/bin/perl -e "print syscall(310, getppid())")" "$(ps -o pgid= -p $$ | tr -d " ")"'
-  out="$("$SS" -f -w sh -c "$sid_of_self")"
-  pid="${out%% *}"
-  h_assert_eq "$pid $pid $pid" "$out" "setsid -f -w runs the forked command as the leader of a new session and process group"
-  out="$("$SS" sh -c "$sid_of_self")"
-  pid="${out%% *}"
-  h_assert_eq "$pid $pid $pid" "$out" "setsid in place (not a group leader) also leads a new session and process group"
-  out="$("$PERL" -e 'setpgrp(0, 0); exec @ARGV' "$SS" -w sh -c "$sid_of_self")"
-  pid="${out%% *}"
-  h_assert_eq "$pid $pid $pid" "$out" "setsid run as a process group leader forks so the command can lead a new session"
-  rc=0; "$SS" sh -c 'exit 3' || rc=$?
-  h_assert_eq "3" "$rc" "setsid in place (not a group leader) exits with the command's status"
-  rc=0; "$SS" -f -w sh -c 'exit 5' || rc=$?
-  h_assert_eq "5" "$rc" "setsid -f -w waits for the forked command and exits with its status"
-  rc=0; "$SS" -f -w sh -c 'kill -TERM $$' || rc=$?
-  h_assert_eq "143" "$rc" "setsid -f -w exits 128+N when signal N kills the command"
-  rc=0; "$SS" /nonexistent/command 2>/dev/null || rc=$?
-  h_assert_eq "127" "$rc" "setsid exits 127 when the command is not found"
-  rc=0; "$SS" /etc/passwd 2>/dev/null || rc=$?
-  h_assert_eq "126" "$rc" "setsid exits 126 when the command cannot run"
-  rc=0; "$SS" -f -w /nonexistent/command 2>/dev/null || rc=$?
-  h_assert_eq "127" "$rc" "setsid -f -w exits 127 when the forked command is not found"
-  rc=0; err="$("$SS" 2>&1)" || rc=$?
-  h_assert_eq "1" "$rc" "setsid with no command fails"
-  h_assert_contains "$err" "usage: setsid" "setsid with no command prints its usage"
-  rc=0; err="$("$SS" -c true 2>&1)" || rc=$?
-  h_assert_eq "1" "$rc" "setsid -c is not supported"
-  h_assert_contains "$err" "-c" "setsid -c says what it does not support"
-  rc=0; err="$("$SS" -x true 2>&1)" || rc=$?
-  h_assert_eq "1" "$rc" "setsid rejects an unknown option"
-  h_assert_eq "ran" "$("$SS" -- sh -c 'echo ran')" "setsid -- ends its options"
-  rm -f "$H/detached"
-  t0=$(now)
-  out="$("$SS" -f sh -c 'sleep 2; echo "$$" > "$1"' sh "$H/detached" </dev/null >/dev/null 2>&1; echo "rc=$?")"
-  t1=$(now)
-  h_assert_eq "rc=0" "$out" "setsid -f exits 0 at once"
-  h_assert_eq "0" "$("$PERL" -e "print(($t1 - $t0) > 1.5 ? 1 : 0)")" "setsid -f does not wait for the command"
-  h_assert_fails test -e "$H/detached"
-  i=0
-  while [ ! -s "$H/detached" ] && [ "$i" -lt 10 ]; do /bin/sleep 1; i=$((i+1)); done
-  h_assert_ok test -s "$H/detached"
-  h_assert_eq "" "$("$SS" -f true 2>&1)" "setsid -f prints nothing of its own"
-fi
-
 shape() {
   _ss=$1 _sf=$2 _sn=$3 _sc=$4 _su=${5-}
   _txt="$(cat "$_sf")"
@@ -372,8 +185,6 @@ for sh in $cshells; do
       out="$($form "$sh" "$E" "$H/$snap" "if typeset -f z >/dev/null 2>&1; then echo z-defined; fi")" || :
       h_assert_eq "" "$out" "$tag an alias's target is never redefined"
     done
-    out="$($form "$sh" "$E" "$H/snap-plain" "export A=a; env -u A sh -c \"echo \\\${A-unset}\"")" || :
-    h_assert_eq "unset" "$out" "[$sh $form] env -u on PATH is the shim"
     case "$sh" in
       *zsh)
         out="$($form "$sh" "$E" "$H/snap-zsh-warn" "cd /usr && pushd /bin >/dev/null && pwd")" || :
@@ -430,18 +241,4 @@ for sh in $cshells; do
   done
 done
 
-many="$(awk 'BEGIN { for (i = 1; i <= 5000; i++) printf "a%d ", i }')"
-t0=0; [ ! -x "$PERL" ] || t0=$(now)
-rc=0
-# shellcheck disable=SC2086
-"$SB/env" true $many || rc=$?
-t1=0; [ ! -x "$PERL" ] || t1=$(now)
-h_assert_eq "0" "$rc" "env true with 5000 arguments succeeds"
-if [ -x "$PERL" ]; then
-  h_assert_eq "0" "$("$PERL" -e "print(($t1 - $t0) > 10 ? 1 : 0)")" "env true with 5000 arguments takes under 10s, not the minute a quadratic scan took ($t0 to $t1)"
-fi
-# shellcheck disable=SC2086
-h_assert_eq "5000" "$(A=a "$SB/env" -u A sh -c 'echo $#' sh $many)" "env -u passes 5000 arguments through"
-# shellcheck disable=SC2086
-h_assert_eq "unset 5000" "$(A=a "$SB/env" -i -u A sh -c 'echo ${A-unset} $#' sh $many)" "env -i -u passes 5000 arguments through"
 h_done

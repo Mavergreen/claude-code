@@ -17,7 +17,7 @@ RQ="$TREE/share/claude-code/requires"
 rdir() { printf '%s/rendered/%s-%s\n' "$1" "$2" "$(printf '%s' "$3" | shasum -a 256 | cut -c1-16)"; }
 RP="$(rdir "$ST" pkg "$TREE")"
 for s in recaulk libcxx22 icu; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
-for s in avxemu recaulk libcxx22 icu computer-use-macosx fakert; do printf '%s https://example.invalid/%s/releases\n' "$s" "$s"; done > "$RQ"
+for s in avxemu recaulk libcxx22 icu computer-use-macosx agent-command-shims fakert; do printf '%s https://example.invalid/%s/releases\n' "$s" "$s"; done > "$RQ"
 cp "$H_REPO/packaging/recipe.in" "$TREE/share/claude-code/recipe"
 # spec: the recipe drydock ran with before placeholders, with /usr/local/mavergreen as PREFIX
 recipe_at() {
@@ -139,7 +139,15 @@ out="$(CLAUDE_ENV_FILE="$UL" run x)"
 h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$OURS
 " "a user env file at a path like a tree's is replaced by ours"
 h_assert_contains "$out" "env:MAVERGREEN_USER_CLAUDE_ENV_FILE=$UL
-" "a user env file at a path like a tree's, with no tree's shell-bin beside it, is saved for ours to chain to"
+" "a user env file at a path like a tree's, with no tree's lib.sh beside it, is saved for ours to chain to"
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- a tree's own env file is known by the lib.sh beside it, not by shell-bin
+BT="$H/bare tree"
+mkdir -p "$BT/share/claude-code" "$BT/libexec/claude-code"
+cp "$OURS" "$BT/share/claude-code/claude-env.sh"
+cp "$TREE/libexec/claude-code/lib.sh" "$BT/libexec/claude-code/lib.sh"
+out="$(CLAUDE_ENV_FILE="$BT/share/claude-code/claude-env.sh" MAVERGREEN_USER_CLAUDE_ENV_FILE="$H/my env" run x)"
+h_assert_contains "$out" "env:MAVERGREEN_USER_CLAUDE_ENV_FILE=$H/my env
+" "a tree with lib.sh and no shell-bin is a tree: its env file is not saved as the user's"
 
 pathof() { printf '%s' "${1##*env:PATH=}"; }
 P0="$PATH"
@@ -186,6 +194,11 @@ out="$(run x)"
 h_assert_contains "$out" "fakert is not installed; get it from https://example.invalid/fakert/releases" "missing runtime"
 h_assert_contains "$out" "exit:1" "missing runtime exits 1"
 mv "$MG/fakert/p" "$MG/fakert/mavergreen.plist"
+mv "$MG/agent-command-shims" "$H/shims.away"
+out="$(run x)"
+h_assert_contains "$out" "agent-command-shims is not installed; get it from https://example.invalid/agent-command-shims/releases" "missing shims are refused by name"
+h_assert_contains "$out" "exit:1" "missing shims exit 1"
+mv "$H/shims.away" "$MG/agent-command-shims"
 cp "$RQ" "$H/requires.orig"
 printf "avxemu https://example.invalid/avxemu/releases\nfakert https://example.invalid/fakert/releases" > "$RQ"
 mv "$MG/fakert/mavergreen.plist" "$MG/fakert/p"
@@ -265,7 +278,7 @@ mk_archive() {
   cp -R "$H_REPO/tree" "$1"
   cp "$TREE/libexec/drydock-macho-rewrite" "$1/libexec/"
   cp "$H_REPO/packaging/recipe.in" "$1/share/claude-code/recipe"
-  for s in avxemu recaulk libcxx22 icu computer-use-macosx; do
+  for s in avxemu recaulk libcxx22 icu computer-use-macosx agent-command-shims; do
     printf '%s https://example.invalid/%s/releases\n' "$s" "$s"
     mkdir -p "$1/deps/$s"
   done > "$1/share/claude-code/requires"
@@ -295,7 +308,7 @@ standalone() {
   h_assert_contains "$(cat "$_sr/settings.json" 2>/dev/null)" "\"command\": \"'$_sc/libexec/claude-code/prepare'\" }" "$2: settings run prepare through current"
   h_assert_ok cmp -s "$H/drydock-recipe" "$_sr/recipe"
   h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$_sc/share/claude-code/claude-env.sh
-" "$2: CLAUDE_ENV_FILE, and so shell-bin, goes through current"
+" "$2: CLAUDE_ENV_FILE, and so the bundled shims, goes through current"
   h_assert_eq "$_sc/libexec/claude-code/claude-bin" "$(pathof "$out" | cut -d: -f1)" "$2: claude-bin goes through current"
   h_assert_contains " $(ls "$_sd/cache" 2>/dev/null | tr '\n' ' ')" " 2.1.289-standalone-" "$2: the archive's cache entry names its flavour"
   # spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- an installed archive claims ~/.local/bin/claude through current; a pkg's link, or none, gives way to it
