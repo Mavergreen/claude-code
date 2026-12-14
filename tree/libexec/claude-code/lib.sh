@@ -47,8 +47,12 @@ cc_product_dir() {
   if [ -d "$CC_TREE/deps/$1" ]; then printf '%s\n' "$CC_TREE/deps/$1"; else printf '%s\n' "$CC_MG/$1"; fi
 }
 
-# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- the directory of the GNU-style commands the agent and prepare use
-cc_shims_bin() { printf '%s/bin\n' "$(cc_product_dir agent-command-shims)"; }
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md "Addendum" -- the directory of the GNU-style commands the agent and prepare use;
+#       a bundled copy is named through current, as cc_render names it, so a session outlives an update
+cc_shims_bin() {
+  if [ -d "$CC_TREE/deps/agent-command-shims" ]; then printf '%s/deps/agent-command-shims/bin\n' "$(cc_tree_ref)"
+  else printf '%s/bin\n' "$(cc_product_dir agent-command-shims)"; fi
+}
 
 cc_flavour() {
   if [ -d "$CC_TREE/deps" ]; then echo standalone; else echo pkg; fi

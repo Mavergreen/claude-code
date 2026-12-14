@@ -57,7 +57,7 @@ h_assert_eq "recaulk https://github.com/Mavergreen/recaulk/releases/latest 20261
 h_assert_eq "libcxx22 https://github.com/Mavergreen/clang-22/releases/latest 22.1.8-mavericks.5" "$(sed -n 3p "$H/out1/requires")" "libcxx22 line"
 h_assert_eq "icu https://github.com/Mavergreen/icu/releases/latest" "$(sed -n 4p "$H/out1/requires")" "icu line"
 h_assert_eq "computer-use-macosx https://github.com/Mavergreen/computer-use-macosx/releases/latest 20261202.1" "$(sed -n 5p "$H/out1/requires")" "computer-use-macosx line"
-h_assert_eq "agent-command-shims https://github.com/Mavergreen/agent-command-shims/releases/latest 20261214.1" "$(sed -n 6p "$H/out1/requires")" "agent-command-shims line"
+h_assert_eq "agent-command-shims https://github.com/Mavergreen/agent-command-shims/releases/latest 20261214.2" "$(sed -n 6p "$H/out1/requires")" "agent-command-shims line"
 h_assert_eq "$(cut -d' ' -f1 "$H/out1/requires" | tr '\n' ' ')claude-code " "$(sed -n 's/^  for pair in \(.*\); do$/\1/p' "$PK/install.sh" | tr ' ' '\n' | cut -d: -f1 | tr '\n' ' ')" "install.sh installs every required product, in requires order, then claude-code"
 # spec: the standalone archive bundles each requirement packaging/claude-code.standalone-bundled names, so each must be one of `requires` and have a pin to fetch
 h_assert_eq "6" "$(wc -l < "$PK/claude-code.standalone-bundled" | tr -d ' ')" "the bundled list names six requirements"
@@ -253,7 +253,7 @@ h_assert_eq "$(cat "$H/sax/claude-code-$V/share/claude-code/recipe" "$H/sax/clau
   "$(cat "$H/sax/claude-code-$V/share/claude-code/recipe-id" 2>/dev/null)" "the archive's recipe-id is sha256 of its recipe and its drydock"
 # spec: shipyard scripts/check-standalone-archive.sh -- given the requires in --plist, a bundled requirement's dylib may keep its own product's install name
 h_assert_contains "$(cat "$H/csa.log" 2>/dev/null)" "--repo $R --plist " "build-standalone checks the archive against this repo and a manifest of its requires"
-h_assert_eq "avxemu>=20261299.1 recaulk>=20261208.1 libcxx22>=22.1.8-mavericks.5 icu computer-use-macosx>=20261202.1 agent-command-shims>=20261214.1" \
+h_assert_eq "avxemu>=20261299.1 recaulk>=20261208.1 libcxx22>=22.1.8-mavericks.5 icu computer-use-macosx>=20261202.1 agent-command-shims>=20261214.2" \
   "$(sed -n 's|^ *<string>\(.*\)</string>$|\1|p' "$H/csa.plist" 2>/dev/null | sed 1d | sed 's/&gt;/>/g' | tr '\n' ' ' | sed 's/ $//')" "the manifest requires what the archive's requires names, in order"
 rc=0; out="$(sh "$REAL_SHIPYARD/check-standalone-archive.sh" --repo "$R" "$H/saout/$SAN" 2>&1)" || rc=$?
 h_assert_eq 0 "$rc" "check-standalone-archive.sh accepts the archive: $out"
@@ -262,7 +262,7 @@ rc=0; out="$(bp "$sa" 2>&1)" || rc=$?
 h_assert_eq 0 "$rc" "build-pkg derives the pkg from the archive: $out"
 h_assert_ok test -f "$H/pkgout/cc.pkg"
 h_assert_contains "$(cat "$H/stage.log" 2>/dev/null)" "--slim-host libexec/drydock-macho-rewrite" "the bundled universal patcher is slimmed to the install host"
-h_assert_contains "$(cat "$H/stage.log" 2>/dev/null)" "--version $V --requires avxemu>=20261299.1 --requires recaulk>=20261208.1 --requires libcxx22>=22.1.8-mavericks.5 --requires icu --requires computer-use-macosx>=20261202.1 --requires agent-command-shims>=20261214.1 --preinstall-hook " "build-pkg requires exactly the products render-recipe lists, in its order"
+h_assert_contains "$(cat "$H/stage.log" 2>/dev/null)" "--version $V --requires avxemu>=20261299.1 --requires recaulk>=20261208.1 --requires libcxx22>=22.1.8-mavericks.5 --requires icu --requires computer-use-macosx>=20261202.1 --requires agent-command-shims>=20261214.2 --preinstall-hook " "build-pkg requires exactly the products render-recipe lists, in its order"
 # spec: packaging/build-pkg.sh -- the pkg installs what it did before the archive: tree/ as committed, the drydock, the rendered recipe, and the docs
 { git -C "$R" ls-files tree | sed 's|^tree/||'
   printf '%s\n' libexec/drydock-macho-rewrite share/claude-code/recipe share/claude-code/recipe-id share/claude-code/requires \

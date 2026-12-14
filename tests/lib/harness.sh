@@ -12,7 +12,7 @@ H_ORIG_PATH="$PATH"
 h_setup() {
   H_DONE=0
   trap h_teardown EXIT
-  unset XDG_DATA_HOME CLAUDE_CODE_CDN CLAUDE_CONFIG_DIR DISABLE_AUTOUPDATER CC_SBIN CC_PYTHON CC_LSOF
+  unset AGENT_COMMAND_SHIMS_BIN XDG_DATA_HOME CLAUDE_CODE_CDN CLAUDE_CONFIG_DIR DISABLE_AUTOUPDATER CC_SBIN CC_PYTHON CC_LSOF
   # platform: Mavericks has /usr/bin/python; Linux runners provide python3 instead.
   CC_PYTHON="$(command -v python3 || command -v python2.7 || command -v python)"
   export CC_PYTHON
@@ -56,6 +56,8 @@ POSIX::setsid();
 exec { $ARGV[0] } @ARGV or die "setsid: $ARGV[0]: $!\n";
 SETSID
   chmod +x "$_h_ac/bin/sed" "$_h_ac/bin/head" "$_h_ac/bin/setsid"
+  mkdir -p "$_h_ac/share/agent-command-shims"
+  cp "$H_REPO/tests/lib/agent-command-shims-env.sh" "$_h_ac/share/agent-command-shims/env.sh"
   cat > "$H/bin/sysctl" <<'SYS'
 #!/bin/sh
 case "$*" in
@@ -104,6 +106,7 @@ echo "env:DISABLE_INSTALLATION_CHECKS=${DISABLE_INSTALLATION_CHECKS-}"
 echo "env:USE_BUILTIN_RIPGREP=${USE_BUILTIN_RIPGREP-}"
 echo "env:CLAUDE_ENV_FILE=${CLAUDE_ENV_FILE-}"
 echo "env:MAVERGREEN_USER_CLAUDE_ENV_FILE${MAVERGREEN_USER_CLAUDE_ENV_FILE+=$MAVERGREEN_USER_CLAUDE_ENV_FILE}"
+echo "env:AGENT_COMMAND_SHIMS_BIN${AGENT_COMMAND_SHIMS_BIN+=$AGENT_COMMAND_SHIMS_BIN}"
 echo "env:PATH=${PATH-}"
 BODY
     [ -z "${2-}" ] || printf '# %s\n' "$2"

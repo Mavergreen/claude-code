@@ -98,6 +98,8 @@ h_assert_contains "$out" "env:USE_BUILTIN_RIPGREP=
 OURS="$TREE/share/claude-code/claude-env.sh"
 h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$OURS
 " "the env file is ours"
+h_assert_contains "$out" "env:AGENT_COMMAND_SHIMS_BIN=$MG/agent-command-shims/bin
+" "the launcher exports where the shims are, for the env file and nested tools"
 h_assert_contains "$out" "env:MAVERGREEN_USER_CLAUDE_ENV_FILE
 " "no user env file is saved when none was inherited"
 h_assert_eq "yes" "$([ -d "$HOME/Library/Caches" ] && echo yes || echo no)" "after a launch ~/Library/Caches exists, so avxemu can keep its load-time cache (without it every process pays seconds)"
@@ -309,6 +311,8 @@ standalone() {
   h_assert_ok cmp -s "$H/drydock-recipe" "$_sr/recipe"
   h_assert_contains "$out" "env:CLAUDE_ENV_FILE=$_sc/share/claude-code/claude-env.sh
 " "$2: CLAUDE_ENV_FILE, and so the bundled shims, goes through current"
+  h_assert_contains "$out" "env:AGENT_COMMAND_SHIMS_BIN=$_sc/deps/agent-command-shims/bin
+" "$2: AGENT_COMMAND_SHIMS_BIN names the bundled shims through current"
   h_assert_eq "$_sc/libexec/claude-code/claude-bin" "$(pathof "$out" | cut -d: -f1)" "$2: claude-bin goes through current"
   h_assert_contains " $(ls "$_sd/cache" 2>/dev/null | tr '\n' ' ')" " 2.1.289-standalone-" "$2: the archive's cache entry names its flavour"
   # spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- an installed archive claims ~/.local/bin/claude through current; a pkg's link, or none, gives way to it

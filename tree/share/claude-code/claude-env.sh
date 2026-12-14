@@ -1,21 +1,30 @@
 #!/bin/sh
 # platform: macOS-only -- sourced through CLAUDE_ENV_FILE before every Bash-tool command, by zsh 5.0.2 or bash 3.2 on Mac OS X 10.9
 
-# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- the shims are the tree's deps/agent-command-shims/bin if it bundles them, else the installed agent-command-shims beside the tree
-__cc_t="${CLAUDE_ENV_FILE%/share/claude-code/claude-env.sh}"
-if [ -d "$__cc_t/deps/agent-command-shims" ]; then __cc_bin="$__cc_t/deps/agent-command-shims/bin"; else __cc_bin="${__cc_t%/*}/agent-command-shims/bin"; fi
-# spec: tests/claude-env-test.sh -- zsh's path_helper moves an inherited shims entry behind /usr/bin, so every copy goes and one goes first; string surgery, since SH_WORD_SPLIT is not on yet
-__cc_p=":${PATH-}:"
-while :; do
-  case "$__cc_p" in
-    *":$__cc_bin:"*) __cc_p=${__cc_p%%":$__cc_bin:"*}:${__cc_p#*":$__cc_bin:"} ;;
-    *) break ;;
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md "Addendum" -- the launcher exports AGENT_COMMAND_SHIMS_BIN; without it, the shims are the tree's deps/agent-command-shims/bin if it bundles them, else the installed agent-command-shims beside the tree
+__cc_bin="${AGENT_COMMAND_SHIMS_BIN-}"
+if [ -z "$__cc_bin" ]; then
+  __cc_t="${CLAUDE_ENV_FILE%/share/claude-code/claude-env.sh}"
+  if [ -d "$__cc_t/deps/agent-command-shims" ]; then __cc_bin="$__cc_t/deps/agent-command-shims/bin"; else __cc_bin="${__cc_t%/*}/agent-command-shims/bin"; fi
+fi
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md "Addendum" -- the shims' own env.sh puts them first; one this file set the variable for leaves it unset again
+__cc_e="${__cc_bin%/bin}/share/agent-command-shims/env.sh"
+if [ -f "$__cc_e" ] && [ -r "$__cc_e" ]; then
+  if [ -n "${AGENT_COMMAND_SHIMS_BIN-}" ]; then
+    . "$__cc_e"
+  else
+    AGENT_COMMAND_SHIMS_BIN="$__cc_bin"
+    . "$__cc_e"
+    unset AGENT_COMMAND_SHIMS_BIN
+  fi
+else
+  # spec: tests/claude-env-test.sh -- a shims pkg older than 20261214.2 has no env.sh, so this prepends them quietly unless they are already first
+  case "${PATH-}" in
+    "$__cc_bin"|"$__cc_bin":*) ;;
+    *) PATH="$__cc_bin${PATH:+:$PATH}"; export PATH ;;
   esac
-done
-__cc_p=${__cc_p#:}
-__cc_p=${__cc_p%:}
-PATH="$__cc_bin${__cc_p:+:$__cc_p}"; export PATH
-unset __cc_bin __cc_t __cc_p
+fi
+unset __cc_bin __cc_t __cc_e
 
 unalias cd pushd 2>/dev/null || :
 __cc_cd_guard() {

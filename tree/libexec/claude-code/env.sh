@@ -25,6 +25,9 @@ cc_setup_env() {
   [ "$_cc_have" -eq 1 ] || _cc_rest="${_cc_rest:+$_cc_rest:}$_cc_lb"
   PATH="$_cc_cb:$_cc_rest"
   export PATH
+  # spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md "Addendum" -- each agent's launcher exports where the shims are, for the env file and for nested tools
+  AGENT_COMMAND_SHIMS_BIN="$(cc_shims_bin)"
+  export AGENT_COMMAND_SHIMS_BIN
   _cc_ours="$_cc_tr/share/claude-code/claude-env.sh"
   if [ -f "$_cc_ours" ] && [ -r "$_cc_ours" ]; then
     _cc_uf="${CLAUDE_ENV_FILE-}"

@@ -59,11 +59,38 @@ cp -R "$TREE" "$NP"
 p="$(srun /bin/sh "$NP/share/claude-code/claude-env.sh" '. "$CLAUDE_ENV_FILE"; printf %s "$PATH"')"
 h_assert_eq "$H/no shims/agent-command-shims/bin:/usr/bin:/bin" "$p" "a pkg tree without its shims still puts their directory first"
 
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md "Addendum" -- ours sources the shims' own env.sh, from AGENT_COMMAND_SHIMS_BIN when the launcher exported it, else from our lookup
+MK="$H/marked/agent-command-shims"
+mkdir -p "$MK/bin" "$MK/share/agent-command-shims"
+{ cat "$H_REPO/tests/lib/agent-command-shims-env.sh"; printf 'PATH="$PATH:/marked"\n'; } > "$MK/share/agent-command-shims/env.sh"
+cp -R "$TREE" "$H/marked/claude-code"
+ME="$H/marked/claude-code/share/claude-code/claude-env.sh"
+for sh in $shells; do
+  p="$(srun "$sh" "$ME" '. "$CLAUDE_ENV_FILE"; printf "%s|%s" "$PATH" "${AGENT_COMMAND_SHIMS_BIN-unset}"')"
+  case "$p" in "$MK/bin:/usr/bin:/bin"*":/marked|unset") n=yes ;; *) n=no ;; esac
+  h_assert_eq "yes" "$n" "[$sh] with no AGENT_COMMAND_SHIMS_BIN, ours sources the shims' env.sh beside the tree, and leaves the variable unset"
+  p="$(AGENT_COMMAND_SHIMS_BIN="$MK/bin"; export AGENT_COMMAND_SHIMS_BIN; srun "$sh" "$NP/share/claude-code/claude-env.sh" '. "$CLAUDE_ENV_FILE"; printf "%s|%s" "$PATH" "${AGENT_COMMAND_SHIMS_BIN-unset}"')"
+  case "$p" in "$MK/bin:/usr/bin:/bin"*":/marked|$MK/bin") n=yes ;; *) n=no ;; esac
+  h_assert_eq "yes" "$n" "[$sh] an exported AGENT_COMMAND_SHIMS_BIN wins over the lookup, and is left as it came"
+done
+# spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md "Addendum" -- a shims pkg older than 20261214.2 has no env.sh; ours prepends quietly instead
+OS="$H/old shims"
+mkdir -p "$OS/agent-command-shims/bin"
+cp "$SB/sed" "$SB/head" "$OS/agent-command-shims/bin/"
+cp -R "$TREE" "$OS/claude-code"
+OE="$OS/claude-code/share/claude-code/claude-env.sh"
+for sh in $shells; do
+  rc=0; out="$(srun "$sh" "$OE" 'set -u; . "$CLAUDE_ENV_FILE"; . "$CLAUDE_ENV_FILE"; command -v sed; printf "%s|%s\n" "${PATH%%:/usr/bin*}" "${AGENT_COMMAND_SHIMS_BIN-unset}"')" || rc=$?
+  h_assert_eq "0|$OS/agent-command-shims/bin/sed${NL}$OS/agent-command-shims/bin|unset" "$rc|$out" "[$sh] without the shims' env.sh, ours still puts them first, once, quietly"
+done
+
 # spec: .superpowers/specs/2026-12-14-adopt-agent-command-shims-design.md -- path_helper and a .zshenv PATH entry must not put 10.9's sed and head ahead of the shims
 SA="$H/sa"
 mkdir -p "$SA/claude-code-X/share/claude-code" "$SA/claude-code-X/deps/agent-command-shims/bin"
 cp "$E" "$SA/claude-code-X/share/claude-code/"
 cp "$SB/sed" "$SB/head" "$SA/claude-code-X/deps/agent-command-shims/bin/"
+mkdir -p "$SA/claude-code-X/deps/agent-command-shims/share/agent-command-shims"
+cp "$H_REPO/tests/lib/agent-command-shims-env.sh" "$SA/claude-code-X/deps/agent-command-shims/share/agent-command-shims/env.sh"
 ln -s claude-code-X "$SA/current"
 SAE="$SA/current/share/claude-code/claude-env.sh"
 SAB="$SA/current/deps/agent-command-shims/bin"
@@ -127,6 +154,7 @@ out="$(
   . "$CT/libexec/claude-code/lib.sh"
   . "$CT/libexec/claude-code/env.sh"
   CC_TREE="$CT"
+  CC_MG="$H"
   CLAUDE_ENV_FILE="$U"
   cc_setup_env
   cc_setup_env
@@ -140,6 +168,7 @@ out="$(
   . "$CT/libexec/claude-code/lib.sh"
   . "$CT/libexec/claude-code/env.sh"
   CC_TREE="$CT"
+  CC_MG="$H"
   cd "$H/my env"
   CLAUDE_ENV_FILE="u.sh"
   cc_setup_env
@@ -233,11 +262,13 @@ out="$(
   . "$CT/libexec/claude-code/lib.sh"
   . "$CT/libexec/claude-code/env.sh"
   CC_TREE="$CT"
+  CC_MG="$H"
   CLAUDE_ENV_FILE="$U"
   cc_setup_env
   . "$TB/libexec/claude-code/lib.sh"
   . "$TB/libexec/claude-code/env.sh"
   CC_TREE="$TB"
+  CC_MG="$H"
   cc_setup_env
   printf '%s|%s' "$CLAUDE_ENV_FILE" "${MAVERGREEN_USER_CLAUDE_ENV_FILE-}"
 )"
