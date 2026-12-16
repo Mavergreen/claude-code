@@ -1,7 +1,6 @@
 #!/bin/sh
 # platform: macOS-only -- shipyard's uninstall hook runs on Mac OS X 10.9
 cat <<'MSG'
-To go back to Mavericks Forever, after this uninstall finishes, rerun https://mavericksforever.com/claude/install.sh
 Each user's home keeps what Claude Code for Mavericks put there, under ~/.local/share/claude-code (or under XDG_DATA_HOME, when you set it to an absolute path):
   cache/*-pkg-* (this package's patched copies of Claude Code)
   state/rendered/pkg-* (the settings and recipe this package filled in)

@@ -30,8 +30,7 @@ h_assert_contains "$out" "~/.local/share/claude/versions/I.dylib" "names the I a
 h_assert_contains "$out" "~/.local/share/claude/versions/c++.1.dylib" "names the c++ alias"
 h_assert_contains "$out" "~/.local/share/claude/versions/2.1.289.mf-tmp.42" "names the temp file"
 h_assert_contains "$out" "Removed /usr/local/lib/mf-shim.dylib" "includes the system list"
-GOBACK="To go back to Mavericks Forever, uninstall Claude Code for Mavericks first (sudo mavergreen uninstall claude-code), then rerun https://mavericksforever.com/claude/install.sh"
-case "$out" in *"$GOBACK") ;; *) h_assert_eq "ends with: $GOBACK" "$out" "notice ending" ;; esac
+case "$out" in *install.sh*) h_assert_eq "no installer link" "$out" "cleanup does not suggest reinstalling" ;; esac
 h_assert_fails test -e "$HOME/.local/share/claude-mavericks"
 h_assert_fails test -e "$HOME/.cache/claude-mavericks"
 h_assert_fails test -L "$D/S.dylib"
@@ -52,7 +51,6 @@ printf '# 2026-10-06T00:00:00Z 4242\n/usr/local/bin/claude\n' > "$CC_MG/var/clau
 out="$(cc_takeover 2>&1)"
 h_assert_contains "$out" "~/.local/share/claude-mavericks" "a changed system list runs the takeover again"
 h_assert_contains "$out" "  /usr/local/bin/claude" "and prints the new list"
-h_assert_contains "$out" "$GOBACK" "with the go-back line"
 case "$out" in *"4242"*) h_assert_eq "no stamp" "$out" "the list's stamp line is not printed" ;; esac
 h_assert_fails test -e "$HOME/.local/share/claude-mavericks"
 h_assert_eq "$(cc_sha256 "$CC_MG/var/claude-code/removed-mavericks-forever")" "$(cat "$CC_STATE/took-over")" "the marker follows the new digest"

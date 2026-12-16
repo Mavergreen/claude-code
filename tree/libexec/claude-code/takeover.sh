@@ -62,7 +62,6 @@ cc_takeover() {
         cc_note "  $_cc_p"
       done < "$_cc_sys"
     fi
-    cc_note "To go back to Mavericks Forever, uninstall Claude Code for Mavericks first (sudo mavergreen uninstall claude-code), then rerun https://mavericksforever.com/claude/install.sh"
   fi
   if [ -z "$_cc_stuck" ]; then
     # spec: tests/takeover-test.sh -- a missing removal record must not erase a previous digest

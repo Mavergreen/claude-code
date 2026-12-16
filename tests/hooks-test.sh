@@ -212,7 +212,7 @@ h_assert_ok test -x "$UN"
 h_assert_eq "#!/bin/sh" "$(sed -n 1p "$UN")" "pre-uninstall is a sh script"
 _rc=0; out="$("$UN")" || _rc=$?
 h_assert_eq "0" "$_rc" "pre-uninstall exits 0"
-h_assert_eq "To go back to Mavericks Forever, after this uninstall finishes, rerun https://mavericksforever.com/claude/install.sh" "$(printf '%s\n' "$out" | sed -n 1p)" "pre-uninstall, which runs during the uninstall, says to rerun Mavericks Forever's installer after it, not to uninstall first"
+case "$out" in *install.sh*) h_assert_eq "no installer link" "$out" "cleanup does not suggest reinstalling" ;; esac
 h_assert_contains "$out" "claude-code/cache/*-pkg-*" "it names the pkg's own cache entries"
 h_assert_contains "$out" "claude-code/state/rendered/pkg-*" "and its rendered dir"
 h_assert_contains "$out" "~/Library/Caches/dev.mavergreen.claude-code" "it still names the old per-user cache"

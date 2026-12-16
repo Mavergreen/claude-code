@@ -25,15 +25,26 @@ Upgrading replaces your per-user Claude launcher and can replace older Claude bi
 
 Run `~/.local/bin/claude` directly or put `~/.local/bin` first in your `PATH`.
 
-## Go back to Mavericks Forever
+## Uninstall
 
-With only the standalone archive installed, `rm -rf ~/.local/share/claude-code` uninstalls it, in place of `sudo mavergreen uninstall claude-code`. It also removes the state a pkg install on the same Mac would use, so with both installed, remove only the `claude-code-*` directories and `current` inside it.
+Quit Claude. To remove the standalone launcher link, run
 
-This shouldn't be needed, but just in case:
+```sh
+share="$HOME/.local/share/claude-code"
+case "${XDG_DATA_HOME-}" in /*) share="$XDG_DATA_HOME/claude-code" ;; esac
+[ "$(readlink ~/.local/bin/claude)" = "$share/current/bin/claude" ] && rm -f ~/.local/bin/claude
+```
+
+With only the standalone archive installed, run `rm -rf "$share"` in the same shell. If you also have the Mavergreen package, keep its state and cache by removing only `"$share"/claude-code-*` and `"$share/current"`.
+
+Undo any PATH change you made for this install.
+
+### System package
+
+If you installed the package, remove it with
 
 ```sh
 sudo mavergreen uninstall claude-code
-curl mavericksforever.com/claude/install.sh | sh
 ```
 
 Each user can clean up their home directory (with `XDG_DATA_HOME` set to an absolute path, use it in place of `~/.local/share`):
