@@ -200,6 +200,38 @@ rc=0; (cd "$H/root" && sh "$H/create") 2>/dev/null || rc=$?
 h_assert_fails test "$rc" = 0
 h_assert_eq "MF_GEN=3" "$(tail -n 1 "$shared")" "recipe refuses to overwrite a shared command"
 
+# spec: observe the two requested URLs and curl redirect policies without a live release server.
+cat > "$H/bin/curl" <<'CURL'
+#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --proto-redir) policy=$2; shift ;;
+    -o) dest=$2; shift ;;
+    -*) ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+printf '%s %s\n' "$policy" "$url" >> "$H/curl.log"
+cp "$H/rel/claude-code/releases/latest/download/${url##*/}" "$dest"
+CURL
+chmod +x "$H/bin/curl"
+local_base=$MAVERGREEN_RELEASES
+for scheme in http https; do
+  release 20261216.1
+  : > "$H/curl.log"
+  MAVERGREEN_RELEASES="$scheme://example.org/claude"
+  XDG_DATA_HOME="$H/$scheme"; export XDG_DATA_HOME
+  run
+  unset XDG_DATA_HOME
+  h_assert_eq 0 "$rc" "$scheme installation succeeds: $out"
+  prefix="=$scheme $MAVERGREEN_RELEASES/claude-code/releases/latest/download"
+  h_assert_eq "$prefix/SHA256SUMS
+$prefix/claude-code-20261216.1-macos-x86_64.tar.gz" "$(cat "$H/curl.log")" "$scheme only for checksums and archive"
+done
+MAVERGREEN_RELEASES=$local_base
+rm "$H/bin/curl"
+
 H_CPU_FEATURES=" FPU SSE4.2 "; export H_CPU_FEATURES; release 20261215.1; run; unset H_CPU_FEATURES
 h_assert_eq 1 "$rc" "refuses a CPU without AVX"
 h_assert_eq "claude-code-20261214.1" "$(readlink "$SHARE/current")" "refusing a CPU without AVX installs nothing"

@@ -83,7 +83,12 @@ install_standalone() {
   trap 'exit 143' TERM
 
   url="$base/claude-code/releases/latest/download"
-  curl -fsSL --proto-redir =https -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" || die "could not fetch $url/SHA256SUMS"
+  case "$base" in
+    http://*) redirects='=http' ;;
+    https://*|file://*) redirects='=https' ;;
+    *) die "expected an https://, http:// or file:// release URL" ;;
+  esac
+  curl -fsSL --proto-redir "$redirects" -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" || die "could not fetch $url/SHA256SUMS"
   awk '
     { n = $2; sub(/^\*/, "", n) }
     NF == 2 && $1 ~ /^[0-9a-f]+$/ && length($1) == 64 && n ~ /^claude-code-[0-9][0-9A-Za-z.+-]*-macos-x86_64\.tar\.gz$/ { print $1, n }
@@ -98,7 +103,7 @@ install_standalone() {
     note "$ver is already installed"
   else
     note "downloading $asset"
-    curl -fL --proto-redir =https --progress-bar -o "$tmp/$asset" "$url/$asset" || die "could not download $url/$asset"
+    curl -fL --proto-redir "$redirects" --progress-bar -o "$tmp/$asset" "$url/$asset" || die "could not download $url/$asset"
     got="$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1)"
     [ -n "$got" ] && [ "$got" = "$want" ] || die "$asset does not match $url/SHA256SUMS (wanted $want, got ${got:-nothing})"
     mkdir "$tmp/x"
