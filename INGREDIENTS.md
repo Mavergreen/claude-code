@@ -48,6 +48,7 @@ The date comes from the newest own-code commit through shipyard’s `release-ver
 
 ## Conformance deviations
 
+- unpinned:packaging/install.sh: the shared launcher prints the latest installer command for a new account. It fetches nothing itself. Reconsider if the README pins the install command.
 - unpinned:tests/readme-test.sh: it asserts that the README gives the end-user install one-liner, which installs the newest release by design; the test fetches nothing. Reconsider if the README's install command ever pins a version.
 - standalone-text:libexec/claude-code/takeover.sh: it names the pkg's link target, /usr/local/mavergreen/bin/claude, only to recognize a link the pkg made and replace it with the installed archive's; it never reads or runs anything there. Reconsider if the pkg stops linking ~/.local/bin/claude.
 - standalone-install-name:deps/libcxx22/lib/libc++abi.1.dylib: the family ABI forwarding library uses one identity per process and is loaded by its companion through @loader_path. Retire with the corresponding clang-22 exception.

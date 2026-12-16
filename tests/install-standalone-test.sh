@@ -161,20 +161,21 @@ rc=0; out="$(PATH="${PATH#"$HOME/.local/bin:"}" sh "$I" 2>&1)" || rc=$?
 h_assert_contains "$out" 'export PATH="$HOME/.local/bin:$PATH"' "missing directory gets a copyable PATH command"
 h_assert_contains "$out" '~/.local/bin/claude' "can run without editing PATH"
 
-# spec: run the printed command under a fake root, then use the same launcher as different accounts.
+# spec: packaging/install.sh shared_instructions -- run the printed command under a fake root, then use the same launcher as different accounts.
 shared="$MFBIN/claude"
 recipe="$(printf '%s\n' "$out" | sed -n '/^sudo .*mkdir/,/^CLAUDE$/p')"
 h_assert_contains "$recipe" '/usr/local/bin/claude' "offers a shared launcher"
 [ -n "$recipe" ] || exit 1
 printf '%s\n' "$recipe" | sed 's|/usr/local|./usr/local|g; s|^sudo ||; s|&& sudo |\&\& |' > "$H/create"
-(cd "$H/root" && sh "$H/create")
+(cd "$H/root" && sh "$H/create") || exit 1
 h_assert_ok test -x "$shared"
 h_assert_eq "launcher 20261214.1 --version" "$(cd "$H/root" && "$shared" --version)" "current account uses standalone"
 other="$H/other user"
 mkdir -p "$other"
 rc=0; (cd "$H/root" && HOME="$other" "$shared") 2>"$H/error" || rc=$?
 h_assert_eq 1 "$rc" "no installation fails clearly"
-h_assert_eq 'curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh' "$(tail -n 1 "$H/error")" "gives the new account a copyable install command on stderr"
+install_command="$(sed -n '/^curl .*install[.]sh | sh$/p' "$H_REPO/README.md")"
+h_assert_eq "$install_command" "$(tail -n 1 "$H/error")" "gives the new account a copyable install command on stderr"
 pkg="$H/root/usr/local/mavergreen/bin/claude"
 mkdir -p "$(dirname "$pkg")"
 printf '#!/bin/sh\nprintf "pkg <%%s> <%%s>\\n" "$1" "$2"\nexit 37\n' > "$pkg"
@@ -200,7 +201,7 @@ rc=0; (cd "$H/root" && sh "$H/create") 2>/dev/null || rc=$?
 h_assert_fails test "$rc" = 0
 h_assert_eq "MF_GEN=3" "$(tail -n 1 "$shared")" "recipe refuses to overwrite a shared command"
 
-# spec: observe the two requested URLs and curl redirect policies without a live release server.
+# spec: packaging/install.sh install_standalone -- observe the two requested URLs and curl redirect policies without a live release server.
 cat > "$H/bin/curl" <<'CURL'
 #!/bin/sh
 while [ "$#" -gt 0 ]; do

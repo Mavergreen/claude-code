@@ -1,0 +1,1 @@
+The standalone installer no longer needs sudo and leaves the old Mavericks Forever launcher and claude-mavericks directories in place.

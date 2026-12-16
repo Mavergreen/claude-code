@@ -54,7 +54,7 @@ shared_instructions() {
   if [ -e "$shared" ] || [ -L "$shared" ]; then
     note 'Move the existing /usr/local/bin/claude aside first if you intend to replace it.'
   fi
-  # spec: create the destination exclusively, including when an existing link is dangling.
+  # spec: tests/install-standalone-test.sh -- create the destination exclusively, including when an existing link is dangling.
   cat <<'COMMAND'
 sudo /bin/mkdir -p /usr/local/bin && sudo /usr/bin/perl -MFcntl=:DEFAULT -e '
   umask 022;
