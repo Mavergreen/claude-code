@@ -77,8 +77,9 @@ fresh() {
   : > "$H/run.log"
   release_all
 }
-run() { rc=0; out="$(sh "$I" --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"; }
-DONE="Claude Code for Mavericks: done. Open a new Terminal window, then run claude."
+run() { rc=0; out="$(sh "$I" --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; }
+HELP='export PATH="/usr/local/mavergreen/bin:$PATH"'
+PATH="$H/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 tmp_left() { ls -A "$H/tmp"; }
 
 ALL="sudo -v
@@ -93,7 +94,8 @@ install claude-code-20261007.1.pkg payload claude-code-20261007.1.pkg"
 fresh; run
 h_assert_eq 0 "$rc" "a fresh install succeeds: $out"
 h_assert_eq "$ALL" "$log" "installs all seven, in order, after one sudo -v"
-h_assert_eq "$DONE" "$last" "ends saying to open a new Terminal window, then run claude"
+h_assert_contains "$out" 'export PATH="/usr/local/mavergreen/bin:$PATH"' "missing package launcher gets PATH help"
+h_assert_contains "$out" 'pkg=/usr/local/mavergreen/bin/claude' "offers the shared launcher for the package"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after success"
 
 fresh; H_NOPASSWD=1; export H_NOPASSWD; run; unset H_NOPASSWD
@@ -135,7 +137,7 @@ installed icu 78.3-mavericks.1; installed computer-use-macosx 20261202.1; instal
 run
 h_assert_eq 0 "$rc" "an up-to-date system succeeds: $out"
 h_assert_eq "" "$log" "nothing to install asks for no password"
-h_assert_eq "$DONE" "$last" "an up-to-date run still ends saying what to do next"
+h_assert_contains "$out" "$HELP" "an up-to-date run still ends saying what to do next"
 
 fresh; H_OSVER=10.8.5; export H_OSVER; run; unset H_OSVER
 h_assert_eq 1 "$rc" "refuses 10.8"
@@ -234,10 +236,10 @@ h_assert_eq "" "$log" "a missing SHA256SUMS installs nothing"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after a fetch failure"
 
 fresh
-rc=0; out="$(cat "$I" | sh -s -- --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"
+rc=0; out="$(cat "$I" | sh -s -- --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"
 h_assert_eq 0 "$rc" "works when piped into sh: $out"
 h_assert_eq "$ALL" "$log" "piped into sh with --pkg, installs all seven in order"
-h_assert_eq "$DONE" "$last" "piped into sh, ends saying what to do next"
+h_assert_contains "$out" "$HELP" "piped into sh, ends saying what to do next"
 h_assert_eq "" "$(tmp_left)" "piped into sh, the temp dir is removed"
 
 W="$H_REPO/.github/workflows/release.yml"

@@ -23,7 +23,25 @@ Run the installer in each account that needs Claude. It unpacks the standalone a
 
 Upgrading replaces your per-user Claude launcher and can replace older Claude binaries. The installer leaves `/usr/local/bin/claude`, `rg`, and your shell startup files alone.
 
-Run `~/.local/bin/claude` directly or put `~/.local/bin` first in your `PATH`.
+Run `~/.local/bin/claude` directly, or use the command the installer prints if that path is taken. If `claude` is missing or still runs Mavericks Forever, put the new launcher first for this Terminal session with
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+To keep that change, add the same line to your shell's startup file.
+
+If you prefer a shared command, the installer also prints a block you can copy to create `/usr/local/bin/claude` with `sudo`. It refuses to overwrite an existing command. The shared launcher checks the current account for a standalone install each time it runs, then falls back to the system package. If neither is installed, it prints the one-line install command for that account.
+
+### Install in a VM without contacting GitHub
+
+On another machine, download `install.sh`, `SHA256SUMS`, and `claude-code-<version>-macos-x86_64.tar.gz` from the [same release](https://github.com/Mavergreen/claude-code/releases/latest). Copy all three to `~/Downloads/claude-code/releases/latest/download/` in the VM. Then run
+
+```sh
+MAVERGREEN_RELEASES="file://$HOME/Downloads" sh ~/Downloads/claude-code/releases/latest/download/install.sh
+```
+
+First launch still downloads Claude Code from `downloads.claude.ai`.
 
 ## Uninstall
 
@@ -37,7 +55,7 @@ case "${XDG_DATA_HOME-}" in /*) share="$XDG_DATA_HOME/claude-code" ;; esac
 
 With only the standalone archive installed, run `rm -rf "$share"` in the same shell. If you also have the Mavergreen package, keep its state and cache by removing only `"$share"/claude-code-*` and `"$share/current"`.
 
-Undo any PATH change you made for this install.
+Undo any PATH change you made for this install. If you created the optional shared launcher, check that no other account needs it before removing it.
 
 ### System package
 

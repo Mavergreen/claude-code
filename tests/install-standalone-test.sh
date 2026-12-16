@@ -21,7 +21,7 @@ export MAVERGREEN_RELEASES MAVERGREEN_INSTALL_ROOT MF_RG_SHA256 PATH
 SHARE="$HOME/.local/share/claude-code"
 LINK="$HOME/.local/bin/claude"
 PKGNOTE="Claude Code for Mavericks: the claude-code pkg is also installed; its updater keeps it current, and install.sh --pkg updates it here"
-DONE="Claude Code for Mavericks: done. Open a new Terminal window, then run claude."
+DONE="Claude Code for Mavericks: done. Run claude."
 
 cat > "$H/bin/sudo" <<'SUDO'
 #!/bin/sh
@@ -62,7 +62,8 @@ h_assert_ok test -x "$SHARE/claude-code-20261209.1/bin/claude"
 h_assert_eq "$SHARE/current/bin/claude" "$(readlink "$LINK")" "~/.local/bin/claude links to current's launcher"
 h_assert_eq "launcher 20261209.1 --version" "$("$LINK" --version)" "the link runs the archive's launcher"
 h_assert_eq "" "$log" "no sudo"
-h_assert_eq "$DONE" "$last" "ends saying to open a new Terminal window, then run claude"
+h_assert_eq "$DONE" "$last" "gives the short command when it resolves to the installed launcher"
+case "$out" in *"sudo "*) h_assert_eq "no shared command" "$out" "no extra instructions when PATH works" ;; esac
 h_assert_eq "" "$(ls -A "$SHARE" | grep '^\.install' || :)" "the temp dir is removed after success"
 
 mkdir -p "$SHARE/state" "$SHARE/cache/2.1.339-standalone-k"
@@ -96,7 +97,14 @@ rm "$LINK"; printf 'someone else\n' > "$LINK"
 run
 h_assert_eq 0 "$rc" "installs beside a foreign ~/.local/bin/claude: $out"
 h_assert_eq "someone else" "$(cat "$LINK")" "the foreign file is left alone"
-h_assert_contains "$out" "$LINK is not a link this installer made" "and says so"
+h_assert_contains "$out" "Leaving $LINK alone." "and says so"
+h_assert_contains "$last" "Run '$SHARE/current/bin/claude'" "direct command bypasses the foreign file"
+h_assert_contains "$out" "export PATH='$SHARE/current/bin'" "PATH bypasses a foreign launcher"
+rm "$LINK"
+ln -s /elsewhere/claude "$LINK"
+run
+h_assert_eq /elsewhere/claude "$(readlink "$LINK")" "a foreign link stays"
+h_assert_contains "$last" "Run '$SHARE/current/bin/claude'" "direct command bypasses the foreign link"
 rm "$LINK"
 
 case "$out" in *"$PKGNOTE"*) h_assert_eq "no pkg note" "$out" "without the pkg, no note about it" ;; esac
@@ -124,6 +132,18 @@ h_assert_eq 0 "$rc" "upgrades from Mavericks Forever: $out"
 h_assert_eq "" "$log" "no sudo even with a matching rg"
 h_assert_eq "MF_GEN=3" "$(tail -n 1 "$MFBIN/claude")" "shared launcher stays"
 h_assert_eq "mf rg" "$(cat "$MFBIN/rg")" "shared rg stays"
+h_assert_contains "$out" 'Move the existing /usr/local/bin/claude aside' "flags the conflict"
+h_assert_contains "$out" 'export PATH="$HOME/.local/bin:$PATH"' "a shadowed launcher needs PATH prepended"
+h_assert_contains "$out" '~/.local/bin/claude' "gives a direct command"
+
+mv "$HOME/.local/bin" "$H/user-bin"
+mv "$MFBIN/claude" "$H/shared-claude"
+ln -s "$MFBIN" "$HOME/.local/bin"
+run
+h_assert_absent "$MFBIN/claude" "a shared bin directory never gets a per-user link"
+h_assert_contains "$last" "Run '$SHARE/current/bin/claude'" "bypass a shared bin directory"
+rm "$HOME/.local/bin"
+mv "$H/user-bin" "$HOME/.local/bin"
 
 XDG_DATA_HOME="$H/xdg"; export XDG_DATA_HOME; run
 h_assert_eq 0 "$rc" "installs under an absolute XDG_DATA_HOME: $out"
@@ -138,7 +158,47 @@ h_assert_eq 0 "$rc" "piped into sh, installs the archive: $out"
 h_assert_eq "claude-code-20261214.1" "$(readlink "$SHARE/current")" "piped into sh, current names the release"
 
 rc=0; out="$(PATH="${PATH#"$HOME/.local/bin:"}" sh "$I" 2>&1)" || rc=$?
-h_assert_eq "Claude Code for Mavericks: done. Add ~/.local/bin to your PATH, then open a new Terminal window and run claude." "$(printf "%s\n" "$out" | tail -n 1)" "without ~/.local/bin in PATH, done. says to add it"
+h_assert_contains "$out" 'export PATH="$HOME/.local/bin:$PATH"' "missing directory gets a copyable PATH command"
+h_assert_contains "$out" '~/.local/bin/claude' "can run without editing PATH"
+
+# spec: run the printed command under a fake root, then use the same launcher as different accounts.
+shared="$MFBIN/claude"
+recipe="$(printf '%s\n' "$out" | sed -n '/^sudo .*mkdir/,/^CLAUDE$/p')"
+h_assert_contains "$recipe" '/usr/local/bin/claude' "offers a shared launcher"
+[ -n "$recipe" ] || exit 1
+printf '%s\n' "$recipe" | sed 's|/usr/local|./usr/local|g; s|^sudo ||; s|&& sudo |\&\& |' > "$H/create"
+(cd "$H/root" && sh "$H/create")
+h_assert_ok test -x "$shared"
+h_assert_eq "launcher 20261214.1 --version" "$(cd "$H/root" && "$shared" --version)" "current account uses standalone"
+other="$H/other user"
+mkdir -p "$other"
+rc=0; (cd "$H/root" && HOME="$other" "$shared") 2>"$H/error" || rc=$?
+h_assert_eq 1 "$rc" "no installation fails clearly"
+h_assert_eq 'curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh' "$(tail -n 1 "$H/error")" "gives the new account a copyable install command on stderr"
+pkg="$H/root/usr/local/mavergreen/bin/claude"
+mkdir -p "$(dirname "$pkg")"
+printf '#!/bin/sh\nprintf "pkg <%%s> <%%s>\\n" "$1" "$2"\nexit 37\n' > "$pkg"
+chmod +x "$pkg"
+rc=0; result="$(cd "$H/root" && HOME="$other" "$shared" 'a b' '*')" || rc=$?
+h_assert_eq 37 "$rc" "package exit status survives"
+h_assert_eq 'pkg <a b> <*>' "$result" "a second account uses the package with intact arguments"
+h_assert_eq "launcher 20261213.1 x" "$(cd "$H/root" && HOME="$other" XDG_DATA_HOME="$H/xdg" "$shared" x)" "standalone in XDG_DATA_HOME takes precedence"
+h_assert_eq "launcher 20261214.1 x" "$(cd "$H/root" && XDG_DATA_HOME=relative "$shared" x)" "relative XDG_DATA_HOME is ignored"
+printf '%s\n' "$recipe" | sed -n '/^#!\/bin\/sh$/,/^exit 1$/p' > "$shared"
+PATH="$MFBIN:$saved_path"
+run
+PATH="$saved_path"
+h_assert_eq "$DONE" "$last" "the shared launcher already selects this install"
+mv "$shared" "$H/dispatcher"
+ln -s "$H/untouched" "$shared"
+rc=0; (cd "$H/root" && sh "$H/create") 2>/dev/null || rc=$?
+h_assert_fails test "$rc" = 0
+h_assert_absent "$H/untouched" "never follows a dangling shared link"
+rm "$shared"
+mv "$H/shared-claude" "$shared"
+rc=0; (cd "$H/root" && sh "$H/create") 2>/dev/null || rc=$?
+h_assert_fails test "$rc" = 0
+h_assert_eq "MF_GEN=3" "$(tail -n 1 "$shared")" "recipe refuses to overwrite a shared command"
 
 H_CPU_FEATURES=" FPU SSE4.2 "; export H_CPU_FEATURES; release 20261215.1; run; unset H_CPU_FEATURES
 h_assert_eq 1 "$rc" "refuses a CPU without AVX"

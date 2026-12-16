@@ -12,6 +12,8 @@ h_assert_contains "$ALL" "Wowfunhappy" "README credits Wowfunhappy"
 USE="$(section "How to use")"
 CURL='curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh'
 h_assert_contains "$USE" "$CURL" "How to use gives the one-command install"
+h_assert_contains "$USE" 'export PATH="$HOME/.local/bin:$PATH"' "How to use puts the standalone launcher first"
+h_assert_contains "$USE" 'MAVERGREEN_RELEASES="file://$HOME/Downloads"' "How to use gives a local release source"
 h_assert_contains "$USE" "AVX" "How to use names the CPU requirement"
 
 UNINSTALL="$(section "Uninstall")"
