@@ -5,8 +5,7 @@
 #          against SHA256SUMS, unpacks it under ~/.local/share/claude-code, points current at it and
 #          ~/.local/bin/claude at current's launcher, with no sudo. A rerun changes nothing, a newer release
 #          replaces the older, a mismatched archive changes nothing, and state/ and cache/ are never touched.
-#          Mavericks Forever's /usr/local/bin/claude and rg are removed with sudo, and a refused sudo
-#          leaves the command to run later. --pkg is tests/install-test.sh's; any other argument is refused.
+#          A shared installation stays in place even when it comes first in PATH.
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup
@@ -24,12 +23,10 @@ LINK="$HOME/.local/bin/claude"
 PKGNOTE="Claude Code for Mavericks: the claude-code pkg is also installed; its updater keeps it current, and install.sh --pkg updates it here"
 DONE="Claude Code for Mavericks: done. Open a new Terminal window, then run claude."
 
-# spec: packaging/install.sh install_standalone -- H_SUDO=refuse is an administrator who says no; otherwise the command runs
 cat > "$H/bin/sudo" <<'SUDO'
 #!/bin/sh
 echo "sudo $*" >> "$H/run.log"
-[ "${H_SUDO-}" != refuse ] || exit 1
-"$@"
+exit 1
 SUDO
 cat > "$H/bin/sw_vers" <<'SW'
 #!/bin/sh
@@ -115,39 +112,18 @@ h_assert_eq "" "$log" "with the pkg installed, no sudo"
 rm "$H/root/usr/local/mavergreen/claude-code/mavergreen.plist"
 
 MFBIN="$H/root/usr/local/bin"
-mf() { mkdir -p "$MFBIN"; printf '#!/bin/sh\nMF_GEN=3\n' > "$MFBIN/claude"; printf "${1:-mf rg}\n" > "$MFBIN/rg"; }
-RM="sudo rm -f $MFBIN/claude $MFBIN/rg"
-QUIT="Claude Code for Mavericks: Mavericks Forever is installed here. Quit every running claude now: installing removes files it uses."
-mf; run
-h_assert_eq 0 "$rc" "installs over Mavericks Forever: $out"
-h_assert_eq "$RM" "$log" "Mavericks Forever's claude and rg are removed with sudo"
-h_assert_contains "$out" "$QUIT" "it says to quit every running claude first"
-h_assert_absent "$MFBIN/claude" "Mavericks Forever's claude is gone"
-h_assert_absent "$MFBIN/rg" "Mavericks Forever's rg is gone"
-h_assert_eq "$DONE" "$last" "and it finishes"
-
-mf "someone's rg"; run
-h_assert_eq "sudo rm -f $MFBIN/claude" "$log" "an rg that is not Mavericks Forever's stays"
-h_assert_eq "someone's rg" "$(cat "$MFBIN/rg")" "and is untouched"
-rm -rf "$MFBIN"
-
-mf; H_SUDO=refuse; export H_SUDO; run; unset H_SUDO
-h_assert_eq 0 "$rc" "a refused sudo still installs: $out"
-h_assert_eq "$RM" "$log" "it asked sudo once"
-h_assert_contains "$out" "$RM" "a refused sudo prints the command to run later"
-h_assert_ok test -f "$MFBIN/claude"
-h_assert_eq "$DONE" "$last" "a refused sudo still ends with done."
-rm -rf "$MFBIN"
-
-mkdir -p "$MFBIN"; printf '#!/bin/sh\necho mine\n' > "$MFBIN/claude"; printf 'mf rg\n' > "$MFBIN/rg"; run
-h_assert_eq "sudo rm -f $MFBIN/rg" "$log" "Mavericks Forever's rg goes on its own, as the postinstall removes it"
-h_assert_eq "mine" "$(sh "$MFBIN/claude")" "a /usr/local/bin/claude that is not Mavericks Forever's stays"
-rm -rf "$MFBIN"
-
-mkdir -p "$MFBIN"; printf '#!/bin/sh\necho mine\n' > "$MFBIN/claude"; printf 'their rg\n' > "$MFBIN/rg"; run
-h_assert_eq "" "$log" "neither file Mavericks Forever's: no sudo"
-case "$out" in *"Quit every running claude"*) h_assert_eq "no quit note" "$out" "nothing to remove, no note to quit claude" ;; esac
-rm -rf "$MFBIN"
+mkdir -p "$MFBIN"
+printf '#!/bin/sh\nMF_GEN=3\n' > "$MFBIN/claude"
+chmod +x "$MFBIN/claude"
+printf 'mf rg\n' > "$MFBIN/rg"
+saved_path="$PATH"
+PATH="$MFBIN:$PATH"
+run
+PATH="$saved_path"
+h_assert_eq 0 "$rc" "upgrades from Mavericks Forever: $out"
+h_assert_eq "" "$log" "no sudo even with a matching rg"
+h_assert_eq "MF_GEN=3" "$(tail -n 1 "$MFBIN/claude")" "shared launcher stays"
+h_assert_eq "mf rg" "$(cat "$MFBIN/rg")" "shared rg stays"
 
 XDG_DATA_HOME="$H/xdg"; export XDG_DATA_HOME; run
 h_assert_eq 0 "$rc" "installs under an absolute XDG_DATA_HOME: $out"

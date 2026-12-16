@@ -1,1 +1,2 @@
 The installer now installs the standalone archive in your home directory by default, and installs the pkgs only when run with --pkg.
+Both installers now leave /usr/local/bin/rg alone. The standalone installer also leaves /usr/local/bin/claude and the old claude-mavericks directories in place and no longer needs sudo.

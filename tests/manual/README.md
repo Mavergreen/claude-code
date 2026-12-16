@@ -47,8 +47,7 @@ OUTDIR must be empty or a directory from an earlier run, which the script marks 
 - Standalone `rg` (ripgrep), `ugrep` and `bfs`. The script takes the first of each on `PATH`,
   else in `/opt/pkg/bin`, `/usr/local/bin` or `/opt/local/bin`. Set `SEARCH_CHECK_RG`,
   `SEARCH_CHECK_UGREP` or `SEARCH_CHECK_BFS` to a path to choose one. **The rg comparison needs a
-  real ripgrep**, and the takeover in release 1 deletes Mavericks Forever's `/usr/local/bin/rg`, so
-  a migrated Mac usually has none: install one (pkgsrc's, or Mavergreen/rg) first. The script
+  real ripgrep**. If needed, install one from pkgsrc or Mavergreen/rg. The script
   refuses an rg that is the binary under test, or a link to it, since that compares the built-in
   rg with itself and always agrees.
 - `otool`, from the Command Line Tools. The script refuses a binary that doesn't link

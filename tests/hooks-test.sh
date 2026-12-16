@@ -31,6 +31,31 @@ h_assert_eq "/usr/local/bin/claude" "$(listed)" "only the removed wrapper is rec
 h_assert_eq "1" "$(grep -c '^# ' "$LOG")" "under one stamp line"
 
 fresh
+printf 'MF_GEN=3\n' > "$V/usr/local/bin/claude"
+printf 'keep rg\n' > "$V/usr/local/bin/rg"
+mkdir -p "$(dirname "$LOG")"
+ln "$V/usr/local/bin/rg" "$LOG"
+h_assert_ok post
+h_assert_eq "keep rg" "$(cat "$V/usr/local/bin/rg")" "replacing a hard-linked log leaves rg intact"
+h_assert_eq "/usr/local/bin/claude" "$(listed)" "records only the wrapper removal"
+
+fresh
+printf 'MF_GEN=3\n' > "$V/usr/local/bin/claude"
+mkdir -p "$LOG"
+out="$(post 2>&1)"
+h_assert_contains "$out" "cannot prepare" "the hook explains why the wrapper stays"
+h_assert_ok test -f "$V/usr/local/bin/claude"
+h_assert_eq "" "$(ls -A "$LOG")" "a directory in place of the log stays empty"
+
+fresh
+printf 'MF_GEN=3\n' > "$V/usr/local/bin/claude"
+mkdir -p "$(dirname "$LOG")"
+mkfifo "$LOG"
+out="$(post 2>&1)"
+h_assert_ok test -p "$LOG"
+h_assert_ok test -f "$V/usr/local/bin/claude"
+
+fresh
 printf '#!/bin/sh\nexec true\n' > "$V/usr/local/bin/claude"
 h_assert_ok post
 h_assert_ok test -f "$V/usr/local/bin/claude"
@@ -56,30 +81,12 @@ h_assert_ok post
 h_assert_ok test -f "$V/usr/local/bin/claude/inner"
 
 fresh
-printf 'ripgrep fixture\n' > "$V/usr/local/bin/rg"
-h_assert_ok post
-h_assert_ok test -f "$V/usr/local/bin/rg"
-MF_RG_SHA256="$(shasum -a 256 "$V/usr/local/bin/rg" | cut -d' ' -f1)"
-export MF_RG_SHA256
-h_assert_ok post
-h_assert_fails test -e "$V/usr/local/bin/rg"
-h_assert_eq "/usr/local/bin/rg" "$(listed)" "the matching rg is recorded"
-unset MF_RG_SHA256
-
-fresh
 printf 'ripgrep fixture\n' > "$H/rgreal"
 ln -s "$H/rgreal" "$V/usr/local/bin/rg"
-MF_RG_SHA256="$(shasum -a 256 "$H/rgreal" | cut -d' ' -f1)"
-export MF_RG_SHA256
 h_assert_ok post
 h_assert_ok test -L "$V/usr/local/bin/rg"
-unset MF_RG_SHA256
+h_assert_fails test -s "$LOG"
 
-fresh
-printf 'not the real rg\n' > "$V/usr/local/bin/rg"
-h_assert_ok post
-h_assert_ok test -f "$V/usr/local/bin/rg"
-h_assert_contains "$(cat "$PK/postinstall-hook.sh")" '_cc_rg="${MF_RG_SHA256:-'"$MFRG"'}"' "the default hash is Wowfunhappy's ripgrep 13.0.0"
 fresh
 printf 'stand-in for ripgrep 13.0.0\n' > "$V/usr/local/bin/rg"
 cat > "$H/bin/shasum" <<SHA
@@ -90,8 +97,8 @@ SHA
 chmod +x "$H/bin/shasum"
 h_assert_ok post
 rm -f "$H/bin/shasum"
-h_assert_fails test -e "$V/usr/local/bin/rg"
-h_assert_eq "/usr/local/bin/rg" "$(listed)" "with no MF_RG_SHA256, the default hash is what is compared"
+h_assert_eq "stand-in for ripgrep 13.0.0" "$(cat "$V/usr/local/bin/rg")" "keep rg even when it matches the old installer hash"
+h_assert_fails test -s "$LOG"
 
 fresh
 printf '#!/bin/sh\nMF_GEN=3\n' > "$V/usr/local/bin/claude"
@@ -99,8 +106,8 @@ printf 'ripgrep fixture\n' > "$V/usr/local/bin/rg"
 MF_RG_SHA256="$(shasum -a 256 "$V/usr/local/bin/rg" | cut -d' ' -f1)"
 export MF_RG_SHA256
 h_assert_ok post
-h_assert_eq "/usr/local/bin/claude
-/usr/local/bin/rg" "$(listed)" "two removals, claude then rg"
+h_assert_eq "ripgrep fixture" "$(cat "$V/usr/local/bin/rg")" "preserve matching rg when removing the old launcher"
+h_assert_eq "/usr/local/bin/claude" "$(listed)" "only the old launcher is recorded"
 cp "$LOG" "$H/log1"
 h_assert_ok post
 h_assert_ok cmp -s "$LOG" "$H/log1"
@@ -131,15 +138,12 @@ printf '#!/bin/sh\nMF_GEN=3\n' > "$H/outside/claude"
 printf 'ripgrep fixture\n' > "$H/outside/rg"
 rm -rf "$V/usr/local/bin"
 ln -s "$H/outside" "$V/usr/local/bin"
-MF_RG_SHA256="$(shasum -a 256 "$H/outside/rg" | cut -d' ' -f1)"
-export MF_RG_SHA256
 _rc=0; out="$(ROOT="$V" sh "$PK/postinstall-hook.sh" 2>&1)" || _rc=$?
 h_assert_eq "0" "$_rc" "a bin dir that leaves the volume is not fatal"
 h_assert_contains "$out" "does not resolve inside" "and it says so"
 h_assert_ok test -f "$H/outside/claude"
 h_assert_ok test -f "$H/outside/rg"
 h_assert_fails test -s "$LOG"
-unset MF_RG_SHA256
 
 fresh
 mkdir -p "$H/outvar" "$V/usr/local/mavergreen"

@@ -13,26 +13,17 @@ This is the successor to Wowfunhappy's Mavericks Forever installer, on which it 
 ## How to use
 
 Your CPU must support AVX instructions (or newer), as found in the 2013 Mac Pro and most other Macs since 2011.
-The installer will check.
+The installer will check. If you’re upgrading from Mavericks Forever, quit Claude first.
 
 ```sh
 curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh
 ```
 
-That installs the standalone archive in your home directory, as you: it unpacks under `~/.local/share/claude-code` and links `~/.local/bin/claude`, which must be in your `PATH`. Its only use of `sudo` is to remove Mavericks Forever's `/usr/local/bin/claude` and `rg`, when they are there. Run it again to update.
+Run the installer in each account that needs Claude. It unpacks the standalone archive under `~/.local/share/claude-code` and links `~/.local/bin/claude` without `sudo`. Run it again to update wrappers and dependencies.
 
-To install the `.pkg` products instead, system-wide with `sudo` and kept current by their updaters:
+Upgrading replaces your per-user Claude launcher and can replace older Claude binaries. The installer leaves `/usr/local/bin/claude`, `rg`, and your shell startup files alone.
 
-```sh
-curl -fsSL https://github.com/Mavergreen/claude-code/releases/latest/download/install.sh | sh -s -- --pkg
-```
-
-With both installed, `~/.local/bin/claude` runs whichever ran last, and the installer without `--pkg` says the pkg is there too.
-
-If you're upgrading from the Mavericks Forever installer:
-
-- Quit every running `claude` first
-- Note that `claude`'s location is no longer `/usr/local/bin`
+Run `~/.local/bin/claude` directly or put `~/.local/bin` first in your `PATH`.
 
 ## Go back to Mavericks Forever
 
@@ -52,5 +43,3 @@ rm -rf ~/.local/share/claude-code/cache/*-pkg-* ~/.local/share/claude-code/state
 rm -rf ~/Library/Caches/dev.mavergreen.claude-code ~/Library/Application\ Support/dev.mavergreen.claude-code
 [ "$(readlink ~/.local/bin/claude)" = /usr/local/mavergreen/bin/claude ] && rm -f ~/.local/bin/claude
 ```
-
-Builds use shipyard’s `x86_64` preset on Linux or macOS; release packaging and portable tests run on Linux, and installed launcher, patching, the env file and its PATH tests, and computer-use acceptance run in a Mavericks VM.

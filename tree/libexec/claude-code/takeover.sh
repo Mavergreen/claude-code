@@ -14,6 +14,7 @@ cc_take() {
 }
 
 cc_takeover() {
+  [ "$(cc_flavour)" = pkg ] || return 0
   _cc_sys="$CC_MG/var/claude-code/removed-mavericks-forever"
   _cc_dg=none
   if [ -s "$_cc_sys" ] && [ -r "$_cc_sys" ]; then _cc_dg="$(cc_sha256 "$_cc_sys")"; fi
@@ -61,19 +62,10 @@ cc_takeover() {
         cc_note "  $_cc_p"
       done < "$_cc_sys"
     fi
-    if [ "$(cc_flavour)" = standalone ]; then
-      _cc_sw="$(cc_data_home)/claude-code"
-      case "$_cc_sw" in
-        "$HOME/.local/share/claude-code") _cc_sw="~/.local/share/claude-code" ;;
-        *) _cc_sw="'$(printf '%s' "$_cc_sw" | sed "s/'/'\\\\''/g")'" ;;
-      esac
-      cc_note "To go back to Mavericks Forever, uninstall the standalone Claude Code first (rm -rf $_cc_sw), then rerun https://mavericksforever.com/claude/install.sh"
-    else
-      cc_note "To go back to Mavericks Forever, uninstall Claude Code for Mavericks first (sudo mavergreen uninstall claude-code), then rerun https://mavericksforever.com/claude/install.sh"
-    fi
+    cc_note "To go back to Mavericks Forever, uninstall Claude Code for Mavericks first (sudo mavergreen uninstall claude-code), then rerun https://mavericksforever.com/claude/install.sh"
   fi
   if [ -z "$_cc_stuck" ]; then
-    # spec: tests/takeover-test.sh -- the pkg and the archive share this record; the archive has no removal record and must not erase the pkg's digest
+    # spec: tests/takeover-test.sh -- a missing removal record must not erase a previous digest
     _cc_was=""
     if [ "$_cc_dg" = none ] && [ -f "$CC_STATE/took-over" ]; then IFS= read -r _cc_was < "$CC_STATE/took-over" || :; fi
     if [ -z "$_cc_was" ] || [ "$_cc_was" = none ]; then
@@ -90,6 +82,7 @@ cc_claim_link() {
   # spec: tests/launcher-test.sh -- the pkg's link is /usr/local/mavergreen/bin/claude; an installed archive's goes through current,
   #       so it survives updates; an archive run from anywhere else (a trial) leaves the link alone
   if [ "$(cc_flavour)" = standalone ]; then
+    [ "$HOME/.local/bin" -ef /usr/local/bin ] && return 0
     _cc_want="$(cc_tree_ref)"
     [ "$_cc_want" = "$CC_TREE" ] && return 0
     _cc_want="$_cc_want/bin/claude"

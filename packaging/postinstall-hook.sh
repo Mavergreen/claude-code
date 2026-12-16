@@ -1,16 +1,7 @@
 #!/bin/sh
-# platform: macOS-only -- shasum is 10.9's SHA-256 tool
+# platform: macOS-only -- package postinstall runs on Mac OS X 10.9
 _cc_var="$ROOT/usr/local/mavergreen/var/claude-code"
 _cc_log="$_cc_var/removed-mavericks-forever"
-_cc_rg="${MF_RG_SHA256:-7f7640eedc1dd6dcc04d6ebb34733622cf982e8121c3e0cc68f86b49606fdb07}"
-_cc_first=1
-_cc_record() {
-  if [ "$_cc_first" -eq 1 ]; then
-    printf '# %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" > "$_cc_log"
-    _cc_first=0
-  fi
-  printf '%s\n' "$1" >> "$_cc_log"
-}
 _cc_inside() {
   _cc_top="$(CDPATH= cd -P "$ROOT/" 2>/dev/null && pwd -P)" || return 1
   _cc_dir="$(CDPATH= cd -P "$1" 2>/dev/null && pwd -P)" || return 1
@@ -31,10 +22,17 @@ elif mkdir -p "$_cc_var" && _cc_inside "$_cc_var"; then
   (
     if CDPATH= cd -P "$ROOT/usr/local/bin"; then
       if [ -f ./claude ] && [ ! -L ./claude ] && grep -q '^MF_GEN=' ./claude; then
-        rm -f ./claude && _cc_record /usr/local/bin/claude
-      fi
-      if [ -f ./rg ] && [ ! -L ./rg ] && [ "$(shasum -a 256 ./rg | cut -d' ' -f1)" = "$_cc_rg" ]; then
-        rm -f ./rg && _cc_record /usr/local/bin/rg
+        # spec: tests/hooks-test.sh -- replace the log so writing it cannot truncate another hard link.
+        if { [ ! -e "$_cc_log" ] || [ -f "$_cc_log" ]; } &&
+           _cc_tmp="$(mktemp "$_cc_var/.removed.XXXXXX")"; then
+          if ! { printf '# %s %s\n/usr/local/bin/claude\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" > "$_cc_tmp" &&
+                 chmod 644 "$_cc_tmp" && rm -f ./claude && mv -f "$_cc_tmp" "$_cc_log"; }; then
+            rm -f "$_cc_tmp"
+            echo "claude-code: could not complete or record removal of the Mavericks Forever launcher" >&2
+          fi
+        else
+          echo "claude-code: cannot prepare $_cc_log; leaving the Mavericks Forever launcher in place" >&2
+        fi
       fi
     fi
   )

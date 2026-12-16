@@ -7,8 +7,8 @@
 #          SHA256SUMS, as the user. It is unpacked into ~/.local/share/claude-code/claude-code-<version>
 #          ($XDG_DATA_HOME, when absolute, in place of ~/.local/share), current points at it, and
 #          ~/.local/bin/claude at current's launcher. The older release is removed; state/ and cache/ are
-#          left alone. The archive bundles what Claude Code requires. Its one use of sudo is to remove
-#          Mavericks Forever's /usr/local/bin/claude and rg; refused, it prints the command and finishes.
+#          left alone. The archive bundles what Claude Code requires. It leaves /usr/local/bin
+#          and shell startup files alone.
 #          With --pkg it instead installs or updates avxemu, recaulk, libcxx22, icu, computer-use-macosx,
 #          agent-command-shims and Claude Code for Mavericks as .pkg products, in that order, each from
 #          its repo's latest release, with sudo. MAVERGREEN_RELEASES overrides the base URL that holds
@@ -78,26 +78,7 @@ install_standalone() {
     note "$link is not a link this installer made, so it is left alone; run $share/current/bin/claude"
   fi
 
-  # spec: packaging/postinstall-hook.sh -- Mavericks Forever's root-owned claude and rg come before
-  #       ~/.local/bin in PATH, so they go as the pkg's postinstall removes them; refused, the install still finishes
-  bin="${MAVERGREEN_INSTALL_ROOT-}/usr/local/bin"
-  mfrg="${MF_RG_SHA256:-7f7640eedc1dd6dcc04d6ebb34733622cf982e8121c3e0cc68f86b49606fdb07}"
-  set --
-  if [ -f "$bin/claude" ] && [ ! -L "$bin/claude" ] && grep -q '^MF_GEN=' "$bin/claude" 2>/dev/null; then
-    set -- "$bin/claude"
-  fi
-  if [ -f "$bin/rg" ] && [ ! -L "$bin/rg" ] && [ "$(shasum -a 256 "$bin/rg" | cut -d' ' -f1)" = "$mfrg" ]; then
-    set -- "$@" "$bin/rg"
-  fi
-  if [ "$#" -gt 0 ]; then
-    note "Mavericks Forever is installed here. Quit every running claude now: installing removes files it uses."
-    note "removing Mavericks Forever's $*, which would run before ~/.local/bin"
-    if ! sudo rm -f "$@"; then
-      note "could not remove them; to finish, run: sudo rm -f $*"
-    fi
-  fi
-
-  # spec: README.md How to use -- with the pkg installed too, the archive installs anyway, and says so and how to update the pkg
+  # spec: tests/install-standalone-test.sh -- installing the archive leaves the package in place
   if [ -f "${MAVERGREEN_INSTALL_ROOT-}/usr/local/mavergreen/claude-code/mavergreen.plist" ]; then
     note "the claude-code pkg is also installed; its updater keeps it current, and install.sh --pkg updates it here"
   fi
@@ -146,8 +127,7 @@ install_pkg() {
   done
 
   if [ -n "$plan" ]; then
-    # spec: packaging/postinstall-hook.sh removes Mavericks Forever's claude and rg as it installs, so a
-    #       claude still running from it loses them now, not at the next launch
+    # spec: packaging/postinstall-hook.sh removes the Mavericks Forever launcher during package installation
     case " $plan " in
       *" claude-code-"*)
         if [ -d "$HOME/.local/share/claude-mavericks" ] || grep -q '^MF_GEN=' "$root/usr/local/bin/claude" 2>/dev/null; then

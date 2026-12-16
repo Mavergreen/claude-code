@@ -323,17 +323,13 @@ standalone() {
   ln -s /usr/local/mavergreen/bin/claude "$HOME/.local/bin/claude"
   "$_sc/bin/claude" x >/dev/null 2>&1 || :
   h_assert_eq "$_sc/bin/claude" "$(readlink "$HOME/.local/bin/claude")" "$2: the installed archive takes the link from the pkg, the last to run winning"
-  # spec: .superpowers/specs/2026-12-08-standalone-archive-design.md -- the takeover's way back names the standalone uninstall when the archive runs
-  mkdir -p "$_sd/var/claude-code" "$HOME/.local/share/claude-mavericks"
-  printf 'Removed /usr/local/lib/mf-shim.dylib\n' > "$_sd/var/claude-code/removed-mavericks-forever"
+  mkdir -p "$HOME/.local/share/claude-mavericks"
+  printf 'keep\n' > "$HOME/.local/share/claude-mavericks/data"
+  rm -f "$_ss/took-over"
   out="$("$_sc/bin/claude" x 2>&1 || :)"
-  case "$_sd" in
-    "$HOME/.local/share/claude-code") _sw="~/.local/share/claude-code" ;;
-    *) _sw="'$_sd'" ;;
-  esac
-  h_assert_contains "$out" "uninstall the standalone Claude Code first (rm -rf $_sw)" "$2: the archive's takeover names the standalone uninstall"
-  case "$out" in *"sudo mavergreen uninstall"*) h_assert_eq "no pkg uninstall" "$out" "$2: the archive's takeover does not name the pkg's uninstall" ;; esac
-  rm -rf "$_sd/var"
+  h_assert_contains "$out" "fake-claude" "$2: launches after upgrading from Mavericks Forever"
+  h_assert_ok test -f "$HOME/.local/share/claude-mavericks/data"
+  h_assert_absent "$_ss/took-over" "$2: standalone leaves takeover to the pkg"
   mv "$_sc/deps/icu" "$H/icu.away"
   out="$(run x)"
   h_assert_contains "$out" "icu is not installed; get it from https://example.invalid/icu/releases" "$2: a requirement neither bundled nor installed is refused"
