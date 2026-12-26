@@ -22,7 +22,8 @@ Bundled, so ingredients: avxemu, recaulk, libcxx22, icu, computer-use-macosx and
 `SHORT-VERSION-macos-x86_64.tar.gz`, unpacked under `deps/SHORT`, as `packaging/claude-code.standalone-bundled`
 lists. The pkg does not ship them. Each is fetched with shipyard's
 `fetch_product_tar.sh --platform macos-x86_64 SHORT VERSION DEST` at its pin, verified against that release's
-`SHA256SUMS`, with no pkg fallback; libcxx22's comes from the Mavergreen/clang-22 release.
+`SHA256SUMS`, with no pkg fallback; libcxx22's comes from the Mavergreen/clang-22 release, whose archive is
+universal, so it is fetched with `--platform macos-universal --thin x86_64`.
 Claude Code is fetched on the user's Mac, verified, and never shipped.
 
 ## Versioning
@@ -52,7 +53,7 @@ The date comes from the newest own-code commit through shipyard’s `release-ver
 - unpinned:tests/readme-test.sh: it asserts that the README gives the end-user install one-liner, which installs the newest release by design; the test fetches nothing. Reconsider if the README's install command ever pins a version.
 - standalone-text:libexec/claude-code/takeover.sh: it names the pkg's link target, /usr/local/mavergreen/bin/claude, only to recognize a link the pkg made and replace it with the installed archive's; it never reads or runs anything there. Reconsider if the pkg stops linking ~/.local/bin/claude.
 - standalone-install-name:deps/libcxx22/lib/libc++abi.1.dylib: the family ABI forwarding library uses one identity per process and is loaded by its companion through @loader_path. Retire with the corresponding clang-22 exception.
-- cxxabi:claude-code-*/deps/libcxx22/lib/libc++abi.1.dylib: the archive carries one byte-identical copy of the verified family ABI forwarding library, which the patched Claude Code loads through the bundled libc++. Retire with the corresponding libcxx22 conformance declaration.
+- cxxabi:claude-code-*/deps/libcxx22/lib/libc++abi.1.dylib: the archive carries one copy of the verified family ABI forwarding library, its x86_64 slice, which the patched Claude Code loads through the bundled libc++. Retire with the corresponding libcxx22 conformance declaration.
 - cxxabi:claude-code-*/deps/recaulk/lib/librecaulk-cxxabi-exports.a: the archive carries Recaulk's own standalone archive unchanged, and with it this static archive, which deliberately defines the two C++ ABI vtables the system exports, `__ZTVN10__cxxabiv119__pointer_type_infoE` and `__ZTVN10__cxxabiv129__pointer_to_member_type_infoE`, so that libcxx22's `libc++abi.1.dylib`, its one intended consumer, exports them; nothing in this archive links it. Retire with the corresponding recaulk conformance declaration.
 
 ## Upstream release notes
