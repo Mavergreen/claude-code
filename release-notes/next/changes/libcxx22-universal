@@ -1,0 +1,1 @@
+The standalone archive now bundles the C++ library from Mavergreen's clang-22 22.1.8-mavericks.52. Claude Code itself works as before.
